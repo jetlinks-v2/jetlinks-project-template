@@ -36,6 +36,8 @@
 
 ### 2.21 验证边界
 
+[运行时装配变更 d19c165](https://github.com/jetlinks-v2/jetlinks-project-template/commit/d19c1654d6a84b7e33c8f271dd81d1291ee295c6)与[迁移说明及评审 #11](https://github.com/jetlinks-v2/jetlinks-project-template/pull/11)涵盖两种部署形态和 SaaS 开关。
+
 整合版和拆分版均已验证普通构建和 SaaS 构建，核对了打包依赖、配置加载、设备指标、签发密钥与 agent 所在进程。SaaS 构建还覆盖了拆分版 Elasticsearch 8 配置及 MVC、独立应用示例。未连接真实运营中心，跨租户授权、菜单同步和限额验收仍须按下文执行。
 
 普通整合版已用独立网关、Redis、TimescaleDB 和 Elasticsearch 7.17.28 从空库启动，验证了前端配置、验证码和设备接口鉴权。整合服务首次建库会初始化 AI 检索表，已有库需自行启用 pgvector。拆分版完整集群和外部 AI 服务未联调。
