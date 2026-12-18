@@ -13,6 +13,15 @@ spring:
         gateway:
             forwarded:
                 enabled: true
+            x-forwarded:
+                enabled: true
+            global-filter:
+                adapt-cached-body:
+                    # 仅重试无请求体的方法，避免上传时缓存整个请求体。
+                    enabled: false
+            httpclient:
+                websocket:
+                    max-frame-payload-length: 10485760
             globalcors:
                 cors-configurations:
                     '[/**]':
@@ -35,6 +44,20 @@ spring:
                     filters:
                         - RewritePath='/' + serviceId + '/(?<remaining>.*)','/${remaining}'
                         - Authentication
+            default-filters:
+                -   name: Retry
+                    args:
+                        retries: 3
+                        methods: GET,HEAD,OPTIONS
+                        statuses: GATEWAY_TIMEOUT
+                        exceptions:
+                            - java.io.IOException
+                            - java.util.concurrent.TimeoutException
+                        backoff:
+                            firstBackoff: 100ms
+                            maxBackoff: 2s
+                            factor: 2
+                            basedOnPreviousValue: false
         discovery:
             enabled: true
         loadbalancer:
@@ -70,7 +93,6 @@ jetlinks:
         seeds: ${CLUSTER_SEEDS:127.0.0.1:18800} #集群种子节点,集群时,配置为api网关节点的 external-host:external-port
         #    rpc-token: jetlinks # 集群节点RPC通信token,生产环境请修改
         event-namespace: api # 时间总线命名空间,api网关不需要订阅集群事件.
-        namespace: default,api
     microservice:
         discovery:
             enabled: true # 开启平台内置的服务发现,其他服务需要设置jetlinks.cluster.seeds为网关服务以加入集群.

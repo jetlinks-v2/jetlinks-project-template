@@ -4,6 +4,8 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
         active: default,dev,local
     application:
@@ -26,8 +28,10 @@ spring:
             max-idle-time: 60s
             max-life-time: 1m
             max-acquire-time: 10s
-        #    properties:
-        #      preparedStatementCacheQueries: 100
+        properties:
+            preparedStatementCacheQueries: 100
+            # 宽窄历史窗口共用预编译语句，按实际参数规划，避免通用计划低估行数。
+            options: plan_cache_mode=force_custom_plan
     codec:
         max-in-memory-size: 100MB
     reactor:
@@ -84,7 +88,6 @@ jetlinks:
         rpc-external-port: ${RPC_EXTERNAL_PORT:${jetlinks.cluster.rpc-port}} #集群节点RPC对外暴露端口
         rpc-token: ${RPC_TOKEN:J@t1iNksR9~} # 集群节点RPC通信token,生产环境请修改
         seeds: ${CLUSTER_SEEDS:127.0.0.1:18800} #集群种子节点,集群时,配置为api网关节点的 external-host:external-port
-        namespace: default,rule-engine
         eventbus-includes:
             iot-service: # 设备相关topic,只从iot-service节点订阅
                 - /device/**
@@ -113,7 +116,13 @@ jetlinks:
         id: ${spring.application.name}
         name: ${spring.application.name}
         description: "规则引擎服务"
+    event-subscription:
+        enabled: true # 管理端复用统一事件目录及来源描述，订阅按业务需要创建
     things:
+        metric:
+            enabled: false # 管理宿主不装载计算，执行由来源服务负责
+            management:
+                enabled: true
         data:
             namespace: _default
             auto-updater:
@@ -125,6 +134,16 @@ rule:
     engine:
         server-id: ${jetlinks.server-id}
         server-name: ${spring.application.name}
+        scene:
+            enable-recorder: true
+            alarm-trigger:
+                enabled: true
+            command-action:
+                enabled: true
+            notify-action:
+                enabled: true
+            multi-trigger:
+                enabled: true
 logging:
     level:
         org.jetlinks: info
@@ -181,6 +200,14 @@ micrometer:
                 step: 30s
         ignore:
             - jetlinks-metrics #忽略内部监控信息
+timescaledb:
+    enabled: true
+    shared-spring: true
+    schema: ${easyorm.default-schema}
+    time-series:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
 management:
     health:
         elasticsearch:

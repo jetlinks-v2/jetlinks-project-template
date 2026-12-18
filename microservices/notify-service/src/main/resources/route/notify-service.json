@@ -1,5 +1,10 @@
 [
     {
+        "path": "/notifier/callback/**",
+        "authorize": false,
+        "order": -2
+    },
+    {
         "path": "/system/bulletin/**",
         "authorize": true,
         "order": -1

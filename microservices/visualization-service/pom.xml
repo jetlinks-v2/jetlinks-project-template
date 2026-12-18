@@ -60,6 +60,13 @@
                     <value>!false</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
@@ -68,7 +75,6 @@
                 </dependency>
             </dependencies>
         </profile>
-
 
         <profile>
             <id>es7x</id>
@@ -120,7 +126,6 @@
             </dependencies>
         </profile>
 
-
     </profiles>
 
     <dependencies>
@@ -152,7 +157,6 @@
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-redis</artifactId>
         </dependency>
-
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -187,7 +191,6 @@
             <groupId>org.hswebframework.web</groupId>
             <artifactId>hsweb-system-dictionary</artifactId>
         </dependency>
-
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>

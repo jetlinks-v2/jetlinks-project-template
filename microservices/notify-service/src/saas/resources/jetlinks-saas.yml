@@ -1,0 +1,15 @@
+jetlinks:
+    tenant:
+        api.limit.enabled: ${TENANT_API_LIMIT_ENABLED:true}
+    cluster:
+        config-storage-namespace: tenant
+micrometer:
+    time-series:
+        metrics:
+            "[tenant_usage_metrics]":
+                step: 5s
+timescaledb:
+    time-series:
+        retention-policies:
+            - table: "tenant_usage_metrics"
+              interval: "31d"

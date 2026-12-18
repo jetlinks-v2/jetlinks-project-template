@@ -1,0 +1,146 @@
+x-common-variables: &common-variables
+  TZ: Asia/Shanghai
+  CLUSTER_SEEDS: api-gateway-service:18800
+  RPC_TOKEN: ${RPC_TOKEN:-J@t1iNksR9~}
+  spring.profiles.active: default,prod
+  # 开发默认密钥已公开，生产环境必须配对覆盖 JWT_PUBLIC_KEY 和 JWT_PRIMARY_KEY。
+  JWT_PUBLIC_KEY:
+  logging.level.org.jetlinks.pro: warn
+  logging.level.org.hswebframework: warn
+
+x-database-variables: &database-variables
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_DATABASE: jetlinks
+  DB_USERNAME: postgres
+  DB_PASSWORD: JetLinks@postgres
+  DB_SCHEMA: public
+
+x-redis-variables: &redis-variables
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_PASSWORD: JetLinks@redis
+  REDIS_DATABASE: 0
+
+x-elasticsearch-variables: &elasticsearch-variables
+  ES_URIS: elasticsearch:9200
+  ES_USERNAME: ""
+  ES_PASSWORD: ""
+
+x-curl-health-check: &curl-health-check
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 20s
+
+services:
+    redis:
+        image: redis:6
+        container_name: jetlinks-all-in-one-redis
+        volumes:
+            - "./data/redis:/data"
+        command: redis-server --appendonly yes --requirepass "JetLinks@redis"
+        environment:
+            - TZ=Asia/Shanghai
+        healthcheck:
+            test: ["CMD", "redis-cli", "-h", "localhost", "-p", "6379", "-a", "JetLinks@redis", "ping"]
+            interval: 30s
+            timeout: 10s
+            retries: 5
+            start_period: 60s
+        restart: unless-stopped
+
+    postgres:
+        image: timescale/timescaledb:latest-pg16
+        container_name: jetlinks-all-in-one-postgres
+        volumes:
+            - "./data/postgres:/var/lib/postgresql/data"
+            - "./init-vector.sql:/docker-entrypoint-initdb.d/90-jetlinks-vector.sql:ro"
+        environment:
+            POSTGRES_PASSWORD: JetLinks@postgres
+            POSTGRES_DB: jetlinks
+            TZ: Asia/Shanghai
+        healthcheck:
+            test: ["CMD", "pg_isready", "-U", "postgres"]
+            interval: 30s
+            timeout: 10s
+            retries: 8
+            start_period: 90s
+        restart: unless-stopped
+
+    elasticsearch:
+        image: elasticsearch:7.17.0
+        container_name: jetlinks-all-in-one-elasticsearch
+        environment:
+            - discovery.type=single-node
+            - ES_JAVA_OPTS=-Xms512m -Xmx512m
+            - xpack.security.enabled=false
+            - TZ=Asia/Shanghai
+        volumes:
+            - "./data/elasticsearch:/usr/share/elasticsearch/data"
+        healthcheck:
+            test: ["CMD", "curl", "--connect-timeout", "5", "--max-time", "10", "http://localhost:9200/"]
+            <<: *curl-health-check
+        restart: unless-stopped
+
+    api-gateway-service:
+        build: ../microservices/api-gateway-service
+        image: jetlinks-api-gateway-service:${JETLINKS_VERSION:-2.21.0-SNAPSHOT}
+        container_name: jetlinks-all-in-one-api-gateway-service
+        ports:
+            - "8800:8800"
+        environment:
+            <<: [*common-variables, *redis-variables]
+            JAVA_OPTS: -Xmx512M
+            CLUSTER_EXTERNAL_HOST: api-gateway-service
+        volumes:
+            - "./data/api-gateway-service:/application/data"
+        depends_on:
+            redis:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "curl", "--connect-timeout", "5", "--max-time", "10", "http://localhost:8800/"]
+            <<: *curl-health-check
+        restart: unless-stopped
+
+    all-in-one-service:
+        build: .
+        image: jetlinks-all-in-one:${JETLINKS_VERSION:-2.21.0-SNAPSHOT}
+        container_name: jetlinks-all-in-one-service
+        ports:
+            - "1883:11883"
+        environment:
+            <<: [*common-variables, *database-variables, *redis-variables, *elasticsearch-variables]
+            CLUSTER_EXTERNAL_HOST: all-in-one-service
+            SYSTEM_CONFIG_PATHS_SHARE_PATH:
+            JETLINKS_SAAS_AGENT_SERVER_URI:
+            JETLINKS_SAAS_AGENT_ACCESS_ID:
+            JETLINKS_SAAS_AGENT_ACCESS_KEY:
+            JETLINKS_SSO_BROWSER_TICKET_KEY:
+            JWT_PRIMARY_KEY:
+            ADMIN_USER_PASSWORD:
+            AI_SEARCH_IMAGE_ANALYSIS_PROVIDER:
+            AI_SEARCH_BASE_URL:
+            AI_SEARCH_BAILIAN_SCENE_SUMMARY_API_KEY:
+            AI_SEARCH_BAILIAN_EMBEDDING_API_KEY:
+            JAVA_OPTS: -Xmx4G
+        volumes:
+            - "./data/all-in-one-service:/application/data"
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            elasticsearch:
+                condition: service_healthy
+            api-gateway-service:
+                condition: service_healthy
+        healthcheck:
+            # 等待网关发现整合服务并能转发公开接口。
+            test: ["CMD", "curl", "--fail", "--connect-timeout", "5", "--max-time", "10", "http://api-gateway-service:8800/system/config/front"]
+            <<: *curl-health-check
+        restart: unless-stopped
+
+networks:
+    default:
+        driver: bridge

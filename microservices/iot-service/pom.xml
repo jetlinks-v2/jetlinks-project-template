@@ -20,6 +20,9 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>
+            <resource>
+                <directory>${project.basedir}/../../shared-resources/device-metric</directory>
+            </resource>
         </resources>
         <plugins>
             <plugin>
@@ -61,7 +64,20 @@
                     <value>!false</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tenant-media</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
                     <artifactId>saas-runtime-device</artifactId>
@@ -75,7 +91,6 @@
                 </dependency>
             </dependencies>
         </profile>
-
 
         <profile>
             <id>es7x</id>
@@ -191,63 +206,100 @@
             </dependencies>
         </profile>
 
-        <!-- 云边协同 云端管理模块  (选配) -->
         <profile>
-            <id>edge</id>
+            <id>osx-aarch_64</id>
             <dependencies>
                 <dependency>
-                    <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>edge-master</artifactId>
-                    <version>${jetlinks.pro.version}</version>
+                    <groupId>org.jetlinks</groupId>
+                    <artifactId>zlmedia4j-native</artifactId>
+                    <classifier>osx-aarch_64</classifier>
                 </dependency>
             </dependencies>
         </profile>
-
-        <!-- 云边协同 云端视频模块  (选配) -->
-        <profile>
-            <id>edge-media</id>
-            <dependencies>
-                <dependency>
-                    <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>edge-media-master</artifactId>
-                    <version>${jetlinks.pro.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-
-        <profile>
-            <id>media</id>
-            <dependencies>
-
-                <dependency>
-                    <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>media-manager</artifactId>
-                    <version>${jetlinks.pro.version}</version>
-                </dependency>
-
-            </dependencies>
-        </profile>
-
-        <!-- 云端录像模块 (选配) -->
-        <profile>
-            <id>media-recorder</id>
-           <dependencies>
-               <dependency>
-                   <groupId>org.jetlinks.pro</groupId>
-                   <artifactId>media-recorder</artifactId>
-                   <version>${jetlinks.pro.version}</version>
-               </dependency>
-           </dependencies>
-        </profile>
-
     </profiles>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-gateway-server</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-space</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
             <artifactId>common-component</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>edge-master</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-recorder</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-gb28181</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks</groupId>
+            <artifactId>zlmedia4j-native</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks</groupId>
+            <artifactId>zlmedia4j-native</artifactId>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>edge-media-master</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
@@ -274,6 +326,18 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
+            <artifactId>space-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>space-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
             <artifactId>network-manager</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
@@ -282,12 +346,6 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-r2dbc</artifactId>
         </dependency>
-
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>rule-engine-manager</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
@@ -319,35 +377,11 @@
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>notify-manager</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
-
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
             <artifactId>geo-component</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
-
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>notify-dingtalk</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>notify-wechat</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
-
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>notify-webhook</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
 
         <dependency>
             <groupId>org.hswebframework.web</groupId>
@@ -378,20 +412,26 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>ai-agent-openai</artifactId>
+            <artifactId>device-asset-access</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>jetlinks-supcon-isys</artifactId>-->
-<!--            <version>${jetlinks.pro.version}</version>-->
-<!--        </dependency>-->
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>jetlinks-edge-ui-resource</artifactId>
+            <version>${jetlinks.pro.version}</version>
+            <classifier>default</classifier>
+        </dependency>
 
-<!--        <dependency>-->
-<!--            <groupId>org.jetlinks.pro</groupId>-->
-<!--            <artifactId>xugu-r2dbc-driver</artifactId>-->
-<!--            <version>1.1.0-SNAPSHOT</version>-->
-<!--        </dependency>-->
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>space-core</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-core</artifactId>
+        </dependency>
     </dependencies>
 </project>

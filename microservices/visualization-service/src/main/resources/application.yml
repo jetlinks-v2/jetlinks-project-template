@@ -4,6 +4,8 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
         active: default,dev,local
     application:
@@ -162,6 +164,14 @@ micrometer:
                 step: 30s
         ignore:
             - jetlinks-metrics #忽略内部监控信息
+timescaledb:
+    enabled: true
+    shared-spring: true
+    schema: ${easyorm.default-schema}
+    time-series:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
 management:
     health:
         elasticsearch:
@@ -185,21 +195,39 @@ trace:
         max-store-size: 1000000
         error-only: false
 visualization:
+    resource:
+        system:
+            enabled: false # 开启内置资源
     command:
         filter:
             include:
                 -   group: "iot"
-                    name: "IoT平台"
-                    description: "IoT平台相关数据"
+                    name: "物联"
+                    description: "提供产品、设备及属性数据，支撑设备监控、状态分析与业务联动"
                     services:
                         "[deviceService:product]":
-                            -   commandExpands:
+                            -   name: "产品"
+                                commandExpands:
                                     forQuery: true
                                 commands:
                                     - QueryList
+                                    - QueryPager
+                                    - Count
+                                    - QueryPropertyList
+                                    - QueryPropertyPage
                         "[deviceService:device]":
-                            -   commandExpands:
+                            -   name: "设备"
+                                commandExpands:
                                     forQuery: true
+                                commands:
+                                    - QueryById
+                                    - QueryPropertyLatest
+                                    - QueryPropertyAgg
+                                    - QueryList
+                                    - QueryPager
+                                    - Count
+                            -   commandExpands:
+                                    forSubscribe: true
                                 commands:
                                     - SubscribeDeviceProperty
                                     - SubscribeDeviceProperties
@@ -208,9 +236,78 @@ visualization:
                                 commands:
                                     - FunctionInvoke
                                     - WriteProperty
+                -   group: "media"
+                    name: "视联"
+                    description: "提供视频设备与通道数据，支撑实时监控、资源检索与视频联动"
+                    services:
+                        "[mediaService:device]":
+                            -   name: "设备"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryList
+                                    - QueryPager
+                                    - QueryById
+                                    - Count
+                        "[mediaService:channel]":
+                            -   name: "通道"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryList
+                                    - QueryById
+                                    - QueryPager
+                                    - Count
+                -   group: "alarm"
+                    name: "告警中心"
+                    description: "提供告警记录与处置历史，支撑风险监测、事件追踪与运营分析"
+                    services:
+                        "[aiService:alarmManager]":
+                            -   commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryById
+                                    - QueryPager
+                                    - QueryList
+                                    - Count
+                                    - QueryHandleHistoryPager
+                -   group: "view"
+                    name: "可视化"
+                    description: "提供项目、资源、模板与简报数据，支撑可视化搭建与运营展示"
+                    services:
+                        "[visualizationService:project]":
+                            -   name: "项目"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryDraftProject
+                                    - QueryProjectCommandMetadata
+                        "[visualizationService:resource]":
+                            -   name: "资源"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryById
+                                    - QueryList
+                                    - QueryPager
+                                    - Count
+                        "[visualizationService:template]":
+                            -   name: "模板"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryTemplate
+                                    - QueryTemplateSketchPad
+                        "[visualizationService:briefing]":
+                            -   name: "运营简报"
+                                commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - GetBriefingConfig
+                                    - QueryDueBriefingConfigs
                 -   group: "datasource"
                     name: "数据源"
-                    description: "自定义数据源"
+                    description: "接入自定义及外部业务数据，支撑统一查询、分析与可视化展示"
                     services:
                         "[datasource.*]":
                             -   commands:

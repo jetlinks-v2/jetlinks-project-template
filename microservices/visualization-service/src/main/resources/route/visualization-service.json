@@ -1,5 +1,15 @@
 [
     {
+        "path": "/visualization/command-supports/**",
+        "authorize": true,
+        "order": -1
+    },
+    {
+        "path": "/visualization/briefing/**",
+        "authorize": true,
+        "order": -1
+    },
+    {
         "path": "/v3/api-docs/visualization-service",
         "authorize": true,
         "order": -1

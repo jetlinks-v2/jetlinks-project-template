@@ -4,6 +4,8 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
         active: default,dev,local
     application:
@@ -75,7 +77,6 @@ jetlinks:
         rpc-external-port: ${RPC_EXTERNAL_PORT:${jetlinks.cluster.rpc-port}} #集群节点RPC对外暴露端口
         rpc-token: ${RPC_TOKEN:J@t1iNksR9~} # 集群节点RPC通信token,生产环境请修改
         seeds: ${CLUSTER_SEEDS:127.0.0.1:18800} #集群种子节点,集群时,配置为api网关节点的 external-host:external-port
-        event-namespace: file
         config-storage-namespace: file
 
     microservice:
@@ -128,7 +129,17 @@ file:
         storage-base-path: ./data/files
         read-buffer-size: 64KB
         stateless:
-            enabled: true # 开启无状态文件存储,不会记录文件信息到数据库.
+            enabled: false
+        upload-filter:
+            enabled: false
+timescaledb:
+    enabled: true
+    shared-spring: true
+    schema: ${easyorm.default-schema}
+    time-series:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
 management:
     health:
         elasticsearch:

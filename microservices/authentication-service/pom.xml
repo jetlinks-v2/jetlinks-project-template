@@ -19,6 +19,9 @@
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
             </resource>
+            <resource>
+                <directory>${project.basedir}/../../shared-resources/authentication</directory>
+            </resource>
         </resources>
         <plugins>
             <plugin>
@@ -60,6 +63,13 @@
                     <value>!false</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
@@ -69,18 +79,17 @@
 
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>saas-runtime-agent</artifactId>
+                    <artifactId>tenant-domain</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
 
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>tenant-domain</artifactId>
+                    <artifactId>saas-runtime-agent</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
             </dependencies>
         </profile>
-
 
         <profile>
             <id>es7x</id>
@@ -138,7 +147,6 @@
             <groupId>org.jetlinks.pro</groupId>
             <artifactId>common-component</artifactId>
         </dependency>
-
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
@@ -208,7 +216,10 @@
             <version>4.5.0</version>
         </dependency>
 
-
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-client</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

@@ -60,6 +60,13 @@
                     <value>!false</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
@@ -68,7 +75,6 @@
                 </dependency>
             </dependencies>
         </profile>
-
 
         <profile>
             <id>es7x</id>

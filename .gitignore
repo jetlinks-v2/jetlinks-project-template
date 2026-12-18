@@ -24,6 +24,8 @@ hs_err_pid*
 **/transaction-logs/
 !/.mvn/wrapper/maven-wrapper.jar
 /data/
+/bootstrap/data/
+/microservices/data/
 *.db
 /static/
 /upload

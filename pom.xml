@@ -13,8 +13,9 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.build.locales>zh_CN</project.build.locales>
-        <java.version>17</java.version>
+        <java.version>21</java.version>
         <project.build.jdk>${java.version}</project.build.jdk>
+        <maven.compiler.release>${java.version}</maven.compiler.release>
         <jetlinks.pro.version>2.21.0-SNAPSHOT</jetlinks.pro.version>
         <spring.boot.version>3.4.13</spring.boot.version>
         <elasticsearch7x.version>7.17.29</elasticsearch7x.version>
@@ -65,8 +66,6 @@
                     <artifactId>maven-compiler-plugin</artifactId>
                     <version>3.14.0</version>
                     <configuration>
-                        <source>${project.build.jdk}</source>
-                        <target>${project.build.jdk}</target>
                         <encoding>${project.build.sourceEncoding}</encoding>
                         <compilerArgs>
                             <arg>-parameters</arg>
@@ -153,13 +152,14 @@
 
     <profiles>
 
-        <!-- 单体项目运行时请设置 -P standalone -->
+        <!-- 默认整合版与拆分版共用同一个独立网关。 -->
         <profile>
             <id>standalone</id>
             <activation>
                 <activeByDefault>true</activeByDefault>
             </activation>
             <modules>
+                <module>microservices/api-gateway-service</module>
                 <module>bootstrap</module>
             </modules>
         </profile>

@@ -1,0 +1,30 @@
+jetlinks:
+    tenant:
+        api.limit.enabled: ${TENANT_API_LIMIT_ENABLED:true}
+    business-application:
+        template:
+            initialize:
+                default-asset-access: tenant
+    marketplace:
+        enabled: true
+    device-template:
+        marketplace:
+            enabled: true
+    saas:
+        agent:
+            server-uri: ${JETLINKS_SAAS_AGENT_SERVER_URI:tcp://127.0.0.1:19101}
+            access-id: ${JETLINKS_SAAS_AGENT_ACCESS_ID}
+            access-key: ${JETLINKS_SAAS_AGENT_ACCESS_KEY}
+    cluster:
+        config-storage-namespace: auth,business,file,ai,iot,rule,tenant
+    protocol:
+        marketplace:
+            enabled: true
+    things:
+        data:
+            include-strategies: [ "none", "tenant_store" ]
+micrometer:
+    time-series:
+        metrics:
+            "[tenant_usage_metrics]":
+                step: 5s

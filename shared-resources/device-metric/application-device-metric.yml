@@ -1,0 +1,948 @@
+# 通过 spring.profiles.include 或 active profiles 加载 device-metric 以启用本配置；
+# 基础 application.yml 已配置 include 时，IDEA 或命令行无需重复追加。
+#
+# 动态标签和 bindings projection 开启后，应用会在指标存储的 schema 生命周期中
+# 自动补充 RAW 表缺失的 bindings/projection 列；不迁移历史数据、不改动既有索引。
+spring:
+    config:
+        activate:
+            on-profile: device-metric
+
+timescaledb:
+    things-aggregation:
+        enabled: true
+        chunk-time-interval: 1d
+        dynamic-labels-enabled: true
+        # 新表可创建 GIN；已有表不自动创建或重建索引。
+        label-index-creation-enabled: true
+        # 保持 Apache-only 兼容路径，查询直接使用原始表。
+        hourly-rollup-enabled: false
+        max-query-range: 7d
+        # RAW 表自动补充 bindings JSONB 列及 projection 对应的物理列；已有数据不回填。
+        projection-columns:
+            tenantId:
+                column: tenant_id
+                # TimescaleDB 使用 IS NOT NULL 的部分 B-tree 索引。
+                index-enabled: true
+
+# 当前默认使用 TimescaleDB。切换到 StarRocks 时通过外部配置设置
+# timescaledb.things-aggregation.enabled=false 和 starrocks.things-aggregation.enabled=true；
+# 当前定义包含静态/动态 labels 时，StarRocks 还必须保持 dynamic-labels-enabled=true；
+# 两者不能同时作为单一 ThingAggregationManager。
+starrocks:
+    things-aggregation:
+        dynamic-labels-enabled: true
+        projection-columns:
+            tenantId:
+                column: tenant_id
+                # StarRocks 使用 MV BITMAP，且仅对 EQ 查询提供最佳努力加速。
+                index-enabled: true
+
+jetlinks:
+    device:
+        metrics:
+            enabled: true
+            definition-provider: file
+
+            limits:
+                max-samples-per-message: 256
+                max-dynamic-labels: 8
+                max-active-series-per-device: 512
+                max-future-skew: 5m
+                max-sample-age: 7d
+
+            write:
+                session-batch-size: 500
+
+            collections:
+                # 边缘规则每秒采样、每 5 个样本上报一次系统健康属性。
+                -   id: edge-gateway-runtime-health
+                    name: 边缘网关运行健康
+                    enabled: true
+                    point-type: device-health
+                    labels:
+                        moduleType: 模块
+                        serverId: 服务节点
+                        transport: 传输协议
+                    # session 来源没有消息 bindings：ownership 回退源设备 ID，tenantId 保持 NULL；property 来源使用消息 bindings。
+                    projections:
+                        ownership:
+                            source: bindings
+                            type: deviceGroup
+                        tenantId:
+                            source: bindings
+                            type: tenant
+                            name: 租户
+
+                    selector:
+                        type: access-provider
+                        values:
+                            - agent-device-gateway
+                            - agent-media-device-gateway
+
+                    # sources.config 是 Map，内部字段使用 Java 属性名（如 sourcePoint）。
+                    sources:
+                        -   type: property
+                            config:
+                                mappings:
+                                    -   id: system-cpu-usage
+                                        sourcePoint: cpuSystemUsage
+                                        pointId: system.cpu.usage
+                                        name: 系统 CPU 使用率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: AVG
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_cpu
+
+                                    -   id: system-memory-usage
+                                        sourcePoint: memorySystemUsage
+                                        pointId: system.memory.usage
+                                        name: 系统内存使用率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: AVG
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_memory
+
+                                    -   id: runtime-jvm-heap-usage
+                                        sourcePoint: memoryJvmHeapUsageRate
+                                        pointId: runtime.jvm.heap.usage
+                                        name: JVM 堆内存使用率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: AVG
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_memory
+
+                                    -   id: system-disk-usage
+                                        sourcePoint: diskUsageRate
+                                        pointId: system.disk.usage
+                                        name: 磁盘使用率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_disk
+
+                                    -   id: system-disk-io-busy
+                                        sourcePoint: diskIoBusyRate
+                                        pointId: system.disk.io_busy.usage
+                                        name: 磁盘 IO 繁忙率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: AVG
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_disk
+
+                                    -   id: system-network-receive-drop-rate
+                                        sourcePoint: networkReceiveDropRate
+                                        pointId: system.network.receive.drop_rate
+                                        name: 网络接收丢包率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_network
+
+                                    -   id: system-network-tcp-retransmission-rate
+                                        sourcePoint: networkTcpRetransmissionRate
+                                        pointId: system.network.tcp.retransmission_rate
+                                        name: TCP 重传率
+                                        unit: percent
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 5s
+                                        staleAfter: 30s
+                                        staticLabels:
+                                            moduleType: system_network
+
+                                    # 以下磁盘健康属性随容量与业务统计每 10 分钟上报。
+                                    -   id: system-disk-health-score
+                                        sourcePoint: diskHealthScore
+                                        pointId: system.disk.health.score
+                                        name: 磁盘健康参考分
+                                        metricType: GAUGE
+                                        defaultAggregation: MIN
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: system_disk
+
+                                    -   id: system-disk-health-failed-devices
+                                        sourcePoint: diskHealthFailedDeviceCount
+                                        pointId: system.disk.health.failed_devices
+                                        name: 磁盘健康故障设备数
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: system_disk
+
+                                    -   id: system-disk-health-max-temperature
+                                        sourcePoint: diskHealthMaxTemperatureCelsius
+                                        pointId: system.disk.health.max_temperature
+                                        name: 磁盘最高温度
+                                        unit: celsius
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: system_disk
+
+                        -   type: session
+                            config:
+                                interval: 30s
+                                mappings:
+                                    -   id: session-last-comm-age
+                                        sourcePoint: lastCommAgeSeconds
+                                        pointId: session.last_comm_age
+                                        name: 最后通信距今时间
+                                        unit: s
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 30s
+                                        staleAfter: 2m
+                                        staticLabels:
+                                            moduleType: session
+                                        allowedDynamicLabels:
+                                            - serverId
+                                            - transport
+
+                # 容量与业务统计由边缘规则每 10 分钟上报一次，均为当前值而非累计增量。
+                -   id: edge-gateway-workload
+                    name: 边缘网关业务负载
+                    enabled: true
+                    point-type: device-workload
+                    labels:
+                        moduleType: 模块
+                    projections:
+                        ownership:
+                            source: bindings
+                            type: deviceGroup
+                        tenantId:
+                            source: bindings
+                            type: tenant
+                            name: 租户
+
+                    selector:
+                        type: access-provider
+                        values:
+                            - agent-device-gateway
+                            - agent-media-device-gateway
+
+                    sources:
+                        -   type: property
+                            config:
+                                mappings:
+                                    -   id: edge-device-total
+                                        sourcePoint: deviceTotal
+                                        pointId: edge.device.total
+                                        name: 子设备总数
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_device
+
+                                    -   id: edge-device-online
+                                        sourcePoint: deviceOnline
+                                        pointId: edge.device.online
+                                        name: 在线子设备数
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_device
+
+                                    -   id: edge-device-offline
+                                        sourcePoint: deviceOffline
+                                        pointId: edge.device.offline
+                                        name: 离线子设备数
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_device
+
+                                    -   id: edge-collector-total
+                                        sourcePoint: collector
+                                        pointId: edge.collector.total
+                                        name: 采集器数量
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_collection
+
+                                    -   id: edge-collector-channel-total
+                                        sourcePoint: channel
+                                        pointId: edge.collector.channel.total
+                                        name: 采集通道数量
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_collection
+
+                                    -   id: edge-collector-running-point
+                                        sourcePoint: runningPoint
+                                        pointId: edge.collector.point.running
+                                        name: 运行点位数量
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: MAX
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_collection
+
+                                    -   id: edge-media-channel-total
+                                        sourcePoint: mediaChannel
+                                        pointId: edge.media.channel.total
+                                        name: 视频通道数量
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_media
+
+                                    -   id: edge-ai-task-available
+                                        sourcePoint: aiTask
+                                        pointId: edge.ai.task.available
+                                        name: 可用 AI 任务数
+                                        unit: count
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 10m
+                                        staleAfter: 30m
+                                        staticLabels:
+                                            moduleType: edge_ai
+
+                # 复判分组点位按网关及 taskId 查询，taskId 为源 CV 任务主键。
+                # 边端已将 Skill 分组关联到 CV 任务；dimensionKey/dimensionType 保留源端分组信息。
+                # 耗时使用源端统计快照，LAST 表示时间桶内最后一次快照。
+                -   id: edge-ai-gateway-metrics
+                    name: 边缘 AI 网关指标
+                    enabled: true
+                    point-type: edge-ai-gateway
+                    labels:
+                        moduleType: 模块
+                        dimensionKey: 复判维度键
+                        dimensionType: 复判维度类型
+                        taskId: 源 CV 任务 ID
+                    projections:
+                        ownership:
+                            source: bindings
+                            type: deviceGroup
+                        tenantId:
+                            source: bindings
+                            type: tenant
+                            name: 租户
+
+                    selector:
+                        type: access-provider
+                        values:
+                            - agent-device-gateway
+                            - agent-media-device-gateway
+
+                    sources:
+                        -   type: metric-event
+                            config:
+                                eventId: metricReport
+                                mappings:
+                                    -   id: review-queue-pending
+                                        sourcePoint: review.queue.pending
+                                        pointId: edge.ai.review.queue.pending
+                                        name: 复判队列积压数
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-latency-avg
+                                        sourcePoint: review.latency.avg
+                                        pointId: edge.ai.review.latency.avg
+                                        name: 复判平均延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-latency-p95
+                                        sourcePoint: review.latency.p95
+                                        pointId: edge.ai.review.latency.p95
+                                        name: 复判 P95 延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-dimension-pending
+                                        sourcePoint: review.dimension.pending
+                                        pointId: edge.ai.review.dimension.pending
+                                        name: 复判维度积压数
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-latency-min
+                                        sourcePoint: review.dimension.latency.min
+                                        pointId: edge.ai.review.dimension.latency.min
+                                        name: 复判维度最小延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-latency-max
+                                        sourcePoint: review.dimension.latency.max
+                                        pointId: edge.ai.review.dimension.latency.max
+                                        name: 复判维度最大延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-latency-avg
+                                        sourcePoint: review.dimension.latency.avg
+                                        pointId: edge.ai.review.dimension.latency.avg
+                                        name: 复判维度平均延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    # 补充复判点位依赖源端上报对应字段；配置本身不产生采样值。
+                                    -   id: review-latency-min
+                                        sourcePoint: review.latency.min
+                                        pointId: edge.ai.review.latency.min
+                                        name: 最短复判耗时
+                                        unit: ms
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-latency-max
+                                        sourcePoint: review.latency.max
+                                        pointId: edge.ai.review.latency.max
+                                        name: 最长复判耗时
+                                        unit: ms
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-latency-samples
+                                        sourcePoint: review.latency.samples
+                                        pointId: edge.ai.review.latency.samples
+                                        name: 有效耗时样本数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-running
+                                        sourcePoint: review.running
+                                        pointId: edge.ai.review.running
+                                        name: 运行数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-active
+                                        sourcePoint: review.active
+                                        pointId: edge.ai.review.active
+                                        name: 活跃数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-completed
+                                        sourcePoint: review.completed
+                                        pointId: edge.ai.review.completed
+                                        name: 源端统计窗完成数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-failed
+                                        sourcePoint: review.failed
+                                        pointId: edge.ai.review.failed
+                                        name: 源端统计窗失败数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-running
+                                        sourcePoint: review.queue.running
+                                        pointId: edge.ai.review.queue.running
+                                        name: 队列运行数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-workers
+                                        sourcePoint: review.queue.workers
+                                        pointId: edge.ai.review.queue.workers
+                                        name: 配置并发
+                                        unit: 个
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-capacity
+                                        sourcePoint: review.queue.capacity
+                                        pointId: edge.ai.review.queue.capacity
+                                        name: 队列积压容量
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-overloaded
+                                        sourcePoint: review.queue.overloaded
+                                        pointId: edge.ai.review.queue.overloaded
+                                        name: 过载状态
+                                        unit: 状态值
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-rejected-total
+                                        sourcePoint: review.queue.rejected.total
+                                        pointId: edge.ai.review.queue.rejected.total
+                                        name: 队列拒绝累计数
+                                        unit: 次
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-queue-rejected-count
+                                        sourcePoint: review.queue.rejected.total
+                                        pointId: edge.ai.review.queue.rejected.count
+                                        name: 队列区间拒绝次数
+                                        unit: 次
+                                        metricType: CUMULATIVE_COUNTER
+                                        defaultAggregation: SUM
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+
+                                    -   id: review-dimension-latency-p95
+                                        sourcePoint: review.dimension.latency.p95
+                                        pointId: edge.ai.review.dimension.latency.p95
+                                        name: 任务 P95 耗时
+                                        unit: ms
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-latency-samples
+                                        sourcePoint: review.dimension.latency.samples
+                                        pointId: edge.ai.review.dimension.latency.samples
+                                        name: 任务有效耗时样本数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-running
+                                        sourcePoint: review.dimension.running
+                                        pointId: edge.ai.review.dimension.running
+                                        name: 任务运行数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-completed
+                                        sourcePoint: review.dimension.completed
+                                        pointId: edge.ai.review.dimension.completed
+                                        name: 任务源端统计窗完成数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                                    -   id: review-dimension-failed
+                                        sourcePoint: review.dimension.failed
+                                        pointId: edge.ai.review.dimension.failed
+                                        name: 任务源端统计窗失败数
+                                        unit: 条
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_review
+                                        allowedDynamicLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+                                        requiredLabels:
+                                            - dimensionKey
+                                            - dimensionType
+                                            - taskId
+
+                # 查询固定单一网关 thingId 和边端 AiTaskEntity.id 对应的 taskId。
+                # 同任务存在多个模型/视频源时，用 modelId/sourceId 筛选或分组，保留各自耗时快照。
+                # 累计计数 SUM 使用 TimescaleDB 窗口增量；耗时及运行时长使用 LAST 快照。
+                -   id: edge-ai-task-metrics
+                    name: 边缘 AI 任务指标
+                    enabled: true
+                    point-type: edge-ai-task
+                    labels:
+                        moduleType: 模块
+                        taskId: 边端任务 ID
+                        modelId: 模型 ID
+                        sourceId: 视频源 ID
+                    projections:
+                        ownership:
+                            source: bindings
+                            type: deviceGroup
+                        tenantId:
+                            source: bindings
+                            type: tenant
+                            name: 租户
+
+                    selector:
+                        type: access-provider
+                        values:
+                            - agent-device-gateway
+                            - agent-media-device-gateway
+
+                    sources:
+                        -   type: metric-event
+                            config:
+                                eventId: metricReport
+                                mappings:
+                                    -   id: cv-task-running-time
+                                        sourcePoint: cv.task.running_time
+                                        pointId: edge.ai.cv.task.running_time
+                                        name: CV 任务运行时长
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-inference-success-total
+                                        sourcePoint: cv.task.inference.success.total
+                                        pointId: edge.ai.cv.task.inference.success.total
+                                        name: CV 任务推理成功累计数
+                                        metricType: CUMULATIVE_COUNTER
+                                        defaultAggregation: SUM
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-hit-total
+                                        sourcePoint: cv.task.hit.total
+                                        pointId: edge.ai.cv.task.hit.total
+                                        name: CV 任务命中累计数
+                                        metricType: CUMULATIVE_COUNTER
+                                        defaultAggregation: SUM
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-snapshot-total
+                                        sourcePoint: cv.task.snapshot.total
+                                        pointId: edge.ai.cv.task.snapshot.total
+                                        name: CV 任务抓拍累计数
+                                        metricType: CUMULATIVE_COUNTER
+                                        defaultAggregation: SUM
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-slot-reject-total
+                                        sourcePoint: cv.task.slot_reject.total
+                                        pointId: edge.ai.cv.task.slot_reject.total
+                                        name: CV 任务推理槽位拒绝累计数
+                                        metricType: CUMULATIVE_COUNTER
+                                        defaultAggregation: SUM
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-inference-latency-min
+                                        sourcePoint: cv.task.inference.latency.min
+                                        pointId: edge.ai.cv.task.inference.latency.min
+                                        name: CV 任务推理最小延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-inference-latency-max
+                                        sourcePoint: cv.task.inference.latency.max
+                                        pointId: edge.ai.cv.task.inference.latency.max
+                                        name: CV 任务推理最大延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-inference-latency-avg
+                                        sourcePoint: cv.task.inference.latency.avg
+                                        pointId: edge.ai.cv.task.inference.latency.avg
+                                        name: CV 任务推理平均延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+
+                                    -   id: cv-task-inference-latency-p95
+                                        sourcePoint: cv.task.inference.latency.p95
+                                        pointId: edge.ai.cv.task.inference.latency.p95
+                                        name: CV 任务推理 P95 延迟
+                                        metricType: GAUGE
+                                        defaultAggregation: LAST
+                                        expectedInterval: 5m
+                                        staleAfter: 20m
+                                        staticLabels:
+                                            moduleType: ai_cv
+                                        allowedDynamicLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId
+                                        requiredLabels:
+                                            - taskId
+                                            - modelId
+                                            - sourceId

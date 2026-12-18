@@ -1,0 +1,67 @@
+jetlinks:
+  auto-init:
+    enabled: true
+ai:
+  review:
+    hit:
+      1: "匹配"
+      0: "不匹配"
+    copy-headers:
+      - sourceType
+      - sourceName
+      - ownerType
+      - owner
+      - ownerName
+      - mediaChannelId
+      - mediaDeviceId
+      - mediaDeviceName
+      - mediaChannelName
+    model:
+      json:
+        enabled: true
+    init:
+      enabled: true  #开启智能体初始化
+    jaip:
+      deploy-url: ${JAIP_DEPLOY_URL:http://127.0.0.1:8012} #jaip模型部署
+      connect:
+        url: ${JAIP_SERVER_URL:http://127.0.0.1:8005}   #jaip服务接口地址
+        ws-url: ${JAIP_WS_URL:ws://127.0.0.1:8005/api/v1/jaip/session}  #jaip服务ws地址
+        maxRetryAttempts: 10    #ws最大重连次数
+    tools:
+      inner-command: #允许配置的命令工具
+        groups:
+          - group: iot
+            name: 物联网产品设备功能
+            tools:
+              "[deviceService:product]":
+                - "*"
+              "[deviceService:device]":
+                - "*"
+          - group: video
+            name: 视联中心
+            tools:
+              "[mediaService:channel]":
+                  - "*"
+          - group: auth
+            name: 系统管理
+            tools:
+              "[authService:user]":
+                - QueryList
+                - QueryUserDetailPage
+          - group: alarm
+            name: 告警相关功能
+            tools:
+              "[ruleService:alarmRecordService]":
+                - Count
+                - QueryUserDetailPage
+          - group: knowledge
+            hide: true  #不展示
+            name: 知识库
+            tools:
+              "[knowledgeService]":
+                - "*"
+          - group: "ai-alarm"
+            name: "AI告警查询"
+            tools:
+              "[aiService:alarmManager]":
+                - "*"
