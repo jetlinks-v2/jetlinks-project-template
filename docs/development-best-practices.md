@@ -8,7 +8,7 @@
 
 | 业务模式 | 业务与租户装配 | SaaS 接入 |
 | --- | --- | --- |
-| 不接入运营中心的普通私有化 | 业务模块、统一认证及 `assets-component`；无需租户能力时不引入业务租户适配模块 | 默认构建，保留功能权限与资产权限 |
+| 不接入运营中心的普通私有化 | 业务模块、统一认证及 `assets-component`；无需租户能力时不引入业务租户适配模块 | 用 `-Dsaas.enabled=false` 构建，保留功能权限与资产权限 |
 | 不接入运营中心的普通多租户 | 业务模块和独立的业务租户适配模块，后者引入 `tenant-component`；认证端按需装配 `tenant-authentication` 等能力 | 不需要 `saas-runtime-agent`；租户管理、初始化与限额仍需按平台方式装配 |
 | 接入运营中心的 SaaS 运行时 | 复用业务和租户适配模块，按服务职责增加 `saas-runtime-component` 等运行时能力 | 认证端装配 `saas-runtime-auth`、`saas-runtime-agent` 并配置 agent；运营控制端单独部署 |
 
@@ -21,14 +21,16 @@
 
 ### 构建和运行配置
 
-| 形态 | 默认构建 | SaaS 构建 | 认证与 agent 所在进程 |
+整合版和拆分版默认启用 Maven `saas` profile。部署形态由根 POM 选择，SaaS 依赖和配置由各启动模块装配，网关不承担 agent 职责。
+
+| 形态 | SaaS（默认） | 不接入运营中心 | 认证与 SaaS agent 所在进程 |
 | --- | --- | --- | --- |
-| 整合版 | `mvn clean package` | `mvn -Psaas clean package` | [bootstrap](../bootstrap/pom.xml) 中的 `all-in-one-service` |
-| 拆分版 | `mvn -Pmicroservice clean package` | `mvn -Pmicroservice,saas clean package` | [authentication-service](../microservices/authentication-service/pom.xml) |
+| 整合版 | `mvn clean package` | `mvn -Dsaas.enabled=false clean package` | [bootstrap](../bootstrap/pom.xml) 中的 `all-in-one-service` |
+| 拆分版 | `mvn -Pmicroservice clean package` | `mvn -Pmicroservice -Dsaas.enabled=false clean package` | [authentication-service](../microservices/authentication-service/pom.xml) |
 
 根 [pom.xml](../pom.xml) 的 `standalone` 默认聚合网关和整合服务。`microservice` 改为聚合网关与各拆分服务。两者都由 [api-gateway-service](../microservices/api-gateway-service/src/main/resources/application.yml) 在 `8800` 对外提供访问入口，默认集群种子为 `127.0.0.1:18800`。整合版监听 `8200` 并向网关注册，不能同时在同一集群注册拆分版 IoT、认证、规则等核心服务。
 
-启动模块通过 Maven `saas` profile 选择依赖和 `src/saas/resources`。普通包不含 `jetlinks-saas.yml`，也不装配 SaaS 运行时。知识库传递使用的 `tenant-core` 提供公共契约，不会启用 agent。要接入普通多租户，仍需按业务安装租户适配模块。前端运行模式、环境变量和 Spring profile 不能替代 Maven 装配。
+`saas` profile 使用属性条件 `saas.enabled != false`，切换存储等其他 profile 时仍生效。关闭后不打包 `src/saas/resources/jetlinks-saas.yml` 和 SaaS 运行时依赖。知识库传递使用的 `tenant-core` 提供公共契约，不会启用 agent。普通多租户仍需按业务安装租户适配模块。前端运行模式、环境变量和 Spring profile 不能替代 Maven 装配。
 
 - [整合版配置](../bootstrap/src/main/resources/application.yml)和 [IoT 配置](../microservices/iot-service/src/main/resources/application.yml)通过 `spring.profiles.include` 保留 [device-metric](../shared-resources/device-metric/application-device-metric.yml)，本地与容器都加载同一套指标定义。TimescaleDB 与 StarRocks 的指标聚合实现只能选择一个。
 - [整合版 Compose](../bootstrap/docker-compose.yml) 和 [拆分版 Compose](../microservices/docker-compose.yml) 设置 `default,prod`。本地调试优先在 `application-local.yml` 覆盖参数。共享的开发签发密钥仅供本地使用，生产环境按 [JWT 说明](../README.md#jwt-密钥与生产环境) 配置独立密钥对。
@@ -36,11 +38,11 @@
 
 ### 2.21 验证边界
 
-[运行时装配变更 d19c165](https://github.com/jetlinks-v2/jetlinks-project-template/commit/d19c1654d6a84b7e33c8f271dd81d1291ee295c6)与[迁移说明及评审 #11](https://github.com/jetlinks-v2/jetlinks-project-template/pull/11)涵盖两种部署形态和 SaaS 开关。
+[运行时装配变更 d19c165](https://github.com/jetlinks-v2/jetlinks-project-template/commit/d19c1654d6a84b7e33c8f271dd81d1291ee295c6)引入独立网关与整合服务。默认启用 SaaS 的构建方式及迁移说明见[评审 #11](https://github.com/jetlinks-v2/jetlinks-project-template/pull/11)。
 
 整合版和拆分版均已验证普通构建和 SaaS 构建，核对了打包依赖、配置加载、设备指标、签发密钥与 agent 所在进程。SaaS 构建还覆盖了拆分版 Elasticsearch 8 配置及 MVC、独立应用示例。未连接真实运营中心，跨租户授权、菜单同步和限额验收仍须按下文执行。
 
-普通整合版已用独立网关、Redis、TimescaleDB 和 Elasticsearch 7.17.28 从空库启动，验证了前端配置、验证码和设备接口鉴权。整合服务首次建库会初始化 AI 检索表，已有库需自行启用 pgvector。拆分版完整集群和外部 AI 服务未联调。
+整合版在 SaaS 开启和关闭时均已用独立网关、Redis、TimescaleDB 和 Elasticsearch 7.17.28 从空库启动，验证了前端配置、验证码配置和设备接口鉴权。默认构建未注入 agent 凭据、运营中心不可达时，基础接口仍可访问，agent 每 10 秒重试并告警。网关健康检查通过仅表示基础服务可用，运营中心接入需单独验收。整合服务首次建库会初始化 AI 检索表，已有库需自行启用 pgvector。拆分版完整集群和外部 AI 服务未联调。
 
 本体快照需与关系组件配套。旧的 `ontology-manager` 直接注册业务类型归属条件，与新路由冲突时会导致空间仓库初始化失败。上述验证使用云端 2.21 锁定的 `jetlinks-ontology` 源码 `bbfe2f8` 在本地构建，私服快照的可用性取决于部署方仓库。
 
@@ -129,7 +131,7 @@ modules/my-business/
 
 ### 配置位置与参数
 
-启用 Maven `saas` 后，[整合服务配置](../bootstrap/src/saas/resources/jetlinks-saas.yml)或[拆分版认证配置](../microservices/authentication-service/src/saas/resources/jetlinks-saas.yml)读取以下参数。通过部署环境或 Secret 注入凭据。
+默认构建中，[整合服务配置](../bootstrap/src/saas/resources/jetlinks-saas.yml)或[拆分版认证配置](../microservices/authentication-service/src/saas/resources/jetlinks-saas.yml)读取以下参数。通过部署环境或 Secret 注入凭据。容器内的默认地址 `tcp://127.0.0.1:19101` 指向容器自身，连接外部运营中心时需换成可达地址。
 
 ```yaml
 jetlinks:
@@ -160,7 +162,7 @@ agent 的属性前缀与字段以 [SaasAgentConfiguration][agent-configuration] 
 
 运行时 ID 的来源见 [DefaultServiceRuntimeManager][runtime-manager]；凭据校验与服务端端口见 [RSocketSaasMasterProvider][agent-server]，服务端开关绑定见 [SaasMasterConfiguration][master-configuration]。排查时按“TCP 可达 → 运行时记录已加载 → ID/Key 匹配 → 命令和权限 → 项目配置同步”顺序定位；签名校验还要求双方时钟正常。
 
-不接入运营中心时，省略 `-Psaas` 并清理重建，或单独设置 `-Dsaas.enabled=false`。如果仍需普通多租户，应显式保留相应 `tenant-*` 模块。当前 agent 属性类没有 `enabled` 字段，不虚构 `jetlinks.saas.agent.enabled=false` 开关，也不以空凭据报错冒充关闭接入。
+不接入运营中心时，使用 `-Dsaas.enabled=false` 清理重建并更新镜像。不要同时指定 `-Psaas`，显式激活会覆盖属性条件。保留普通多租户能力时，按需装配相应 `tenant-*` 模块。agent 没有运行时 `enabled` 开关，留空凭据也不会关闭 SaaS。
 
 ## 上下文与后台任务
 

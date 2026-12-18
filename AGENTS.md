@@ -11,7 +11,7 @@ JetLinks 二开使用[共享技能仓库](https://github.com/jetlinks/jetlinks-d
 - 本仓库是二开脚手架。先看根 `README.md`、`pom.xml`、`.gitmodules` 与[二次开发与多租户最佳实践](docs/development-best-practices.md)，核对实际启用的 Maven profile、资源和子模块。
 - Java 21。根 `pom.xml` 使用 `jetlinks.pro.version` 导入 `jetlinks-parent` BOM，应用版本与平台版本分开维护。标准模块源码未检出时查依赖源码、公开命令契约或对应版本仓库。
 - 默认 `standalone` 构建 `microservices/api-gateway-service/` 和 `bootstrap/`，由网关对外提供入口。拆分模式使用 `microservice`，不要让两种模式的核心服务加入同一集群。`shared-resources/` 按服务职责装配设备指标和签发服务开发配置。
-- SaaS 由启动模块的 Maven `saas` profile 显式开启。普通构建不引入 SaaS 运行时，接入运营中心时只在整合服务或认证服务配置 agent，不引入运营控制端 `saas-manager`。修改装配时检查两种部署形态及 SaaS 开关组合。
+- 启动模块默认启用 Maven `saas` profile。独立部署无需运营中心时，用 `-Dsaas.enabled=false` 清理重建。只在整合服务或拆分版认证服务配置 agent，不引入运营控制端 `saas-manager`。修改装配时检查两种部署形态及 SaaS 开关组合。
 - 二开业务实现归 `modules/`，独立应用可在 `microservices/` 下建立自己的启动模块。示例见 `modules/examples/`、`modules/examples/mvc-service/` 和 `microservices/demo-service/`。标准启动模块的依赖清单仅供平台装配参考。
 - 标准对象扩展使用业务关联表和对象 ID，通过公开命令获取标准数据和执行操作，保留身份及权限上下文。业务实体复用 `ExtendableEntity`、`@Asset` 和 `AssetsHolder`，不手写平行的租户、部门或创建人过滤。
 - 前端在 `runtime-ui/` 安装依赖、启动与构建。二开页面放在 `runtime-ui/modules/` 的独立模块，复用平台菜单、权限、路由和组件，权限标识与后端资源及操作一致。先检查子模块规则和导出，按锁定提交初始化，不统一推进远端指针。不要为单一场景修改前端壳或共享模块。

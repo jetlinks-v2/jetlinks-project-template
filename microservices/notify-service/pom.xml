@@ -52,12 +52,13 @@
     </build>
 
     <profiles>
+        <!-- 属性激活避免切换数据库或存储 profile 时意外关闭 SaaS；-Dsaas.enabled=false 可关闭。 -->
         <profile>
             <id>saas</id>
             <activation>
                 <property>
                     <name>saas.enabled</name>
-                    <value>true</value>
+                    <value>!false</value>
                 </property>
             </activation>
             <build>
