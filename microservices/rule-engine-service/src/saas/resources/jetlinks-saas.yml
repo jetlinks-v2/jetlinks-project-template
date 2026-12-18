@@ -1,0 +1,25 @@
+jetlinks:
+    tenant:
+        api.limit.enabled: ${TENANT_API_LIMIT_ENABLED:true}
+        assets:
+            # 规则引擎查询视觉 AI 告警时，需要按聚合任务的租户归属生成资产权限条件。
+            asset-tables:
+                ai_aggregate_task: aiAggregateTask
+    cluster:
+        config-storage-namespace: iot,rule,tenant
+        eventbus-includes:
+            iot-service: # 设备相关topic,只从iot-service节点订阅
+                - /device/**
+                - /org/*/device/**
+                - /user/*/device/**
+                - /tenant/*/device/**
+micrometer:
+    time-series:
+        metrics:
+            "[tenant_usage_metrics]":
+                step: 5s
+timescaledb:
+    time-series:
+        retention-policies:
+            - table: "tenant_usage_metrics"
+              interval: "31d"

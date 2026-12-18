@@ -1,13 +1,19 @@
 server:
-    port: 8844
-    max-http-request-header-size: 200KB
+    port: 8200
     error:
         include-message: always
+    max-http-request-header-size: 200KB
+    url: http://127.0.0.1:9000/api
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
+    main:
+        allow-bean-definition-overriding: true
     profiles:
-        active: default,dev,local
+        include: device-metric
+        active: default,dev,ai,local
     application:
-        name: jetlinks-platform
+        name: all-in-one-service
     jackson:
         date-format: yyyy-MM-dd HH:mm:ss
         time-zone: Asia/Shanghai
@@ -22,17 +28,19 @@ spring:
         username: ${DB_USERNAME:postgres}
         password: ${DB_PASSWORD:jetlinks}
         pool:
-            max-size: 32
+            max-size: 128
             max-idle-time: 60s
             max-life-time: 1m
-            acquire-retry: 3
-    #    properties:
-    #      preparedStatementCacheQueries: 100
+            max-acquire-time: 10s
+        properties:
+            preparedStatementCacheQueries: 100
+            # 宽窄历史窗口共用预编译语句，按实际参数规划，避免通用计划低估行数。
+            options: plan_cache_mode=force_custom_plan
     codec:
         max-in-memory-size: 100MB
     reactor:
         debug-agent:
-            enabled: true # 开启调试代理,在打印异常时将会生成调用踪栈信息
+            enabled: false # 开启调试代理,在打印异常时将会生成调用踪栈信息
     elasticsearch:
         uris: ${ES_URIS:localhost:9200} # ES集群地址,多个地址用逗号分隔
         socket-timeout: 10s
@@ -45,9 +53,25 @@ spring:
             port: ${REDIS_PORT:6379}
             timeout: 20s
             password: ${REDIS_PASSWORD:iot@cloud}
+            database: ${REDIS_DATABASE:0}
+relation:
+    commands:
+        enabled: true
 easyorm:
     default-schema: ${DB_SCHEMA:public} # 数据库默认的schema
     dialect: postgres #数据库方言
+device:
+    session:
+        report:
+            scope: none
+            interval: 10m
+            bucket-interval: 1m
+        persistence:
+            session-load-timeout: 60s # 会话加载超时时间
+            session-check-delay: 10m # 延迟定时状态检查
+            session-check-interval: 30s # 定时检查设备状态间隔
+            sync-delay: 5m # 延迟集群间同步设备会话的心跳时间
+            sync-interval: 1m # 集群间同步设备会话的心跳时间间隔
 elasticsearch:
     index:
         default-strategy: time-by-month #默认es的索引按月进行分表
@@ -56,50 +80,6 @@ elasticsearch:
             number-of-replicas: 0 # 副本数量
 #      options:
 #        lifecycle.name: lifecycle_name # 在kibana中配置的生命周期
-influxdb:
-    enabled: true #开启inflxdb
-    endpoint: "http://localhost:8086/"
-    database: jetlinks
-    max-in-memory-size: 100MB
-    socket-timeout: 5S
-    connection-timeout: 10S
-tdengine:
-    enabled: true #开启tdengine
-    database: jetlinks
-    connector: restful # 支持restful和jdbc
-    jdbc:
-        url: jdbc:TAOS://127.0.0.1:6030/jetlinks
-        username: root
-        password: taosdata
-        maximum-pool-size: 32
-    restful:
-        endpoint: "http://localhost:6041/"
-        username: root
-        password: taosdata
-        max-in-memory-size: 100MB
-        socket-timeout: 5S
-        connection-timeout: 10S
-clickhouse:
-    enabled: false
-    restful:
-        url: http://127.0.0.1:8123
-        username: default
-        password: jetlinks
-    max-batch-size: 10000 # 最大批量提交数量
-    batch-duration: 2s # 批量提交间隔
-device:
-    message:
-        writer:
-            time-series:
-                enabled: true # 直接写出设备消息数据到时序数据库
-            geo:
-                enable-property: true
-    session:
-        persistence:
-            session-load-timeout: 60s
-captcha:
-    enabled: true # 开启验证码
-    ttl: 2m #验证码过期时间,2分钟
 hsweb:
     cors:
         enable: true
@@ -108,15 +88,10 @@ hsweb:
                 allowed-headers: "*"
                 allowed-methods: [ "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS" ]
                 allowed-origins: [ "*" ]
-                #        allow-credentials: false
+                #        allow-credentials: true
                 max-age: 1800
     dict:
         enum-packages: org.jetlinks
-    file:
-        upload:
-            static-file-path: ./static/upload
-            static-location: http://127.0.0.1:8844/upload
-            deny-files: php,asp,jsp,exe,dll,so,cmd,bat,sh,shell,js,html
     webflux:
         response-wrapper:
             enabled: true #开启响应包装器(将返回值包装为ResponseMessage)
@@ -136,46 +111,344 @@ hsweb:
     cache:
         type: redis
         redis:
-            local-cache-type: caffeine
-        caffeine:
-            maximum-size: 10240
+            local-cache-type: guava
+ai:
+    setup:
+        all-tags:
+            - id: onnx
+              name: ONNX通用架构
+            - id: nvidia-jetson-cuda11
+              name: 英伟达cuda11
+            - id: nvidia-jetson-cuda12
+              name: 英伟达cuda12
+            - id: nvidia-jetson-cuda13
+              name: 英伟达cuda13
+            - id: ascend910b
+              name: 昇腾910b
+            - id: ascend310p1
+              name: 昇腾310p1
+            - id: sn-cv186ah
+              name: 算能cv186ah(算能bm1688)
+            - id: sn-bm1684x
+              name: 算能bm1684x(算能bm1684)
+            - id: qualcomm-qcs8550
+              name: 高通qcs8550
+            - id: qualcomm-qcs9075
+              name: 高通qcs9075
+            - id: RK3588S
+              name: 瑞芯微RK3588S
+    review:
+        hit:
+            1: "匹配"
+            0: "不匹配"
+    agent:
+        briefing:
+            scheduler:
+                enabled: true
+        model:
+            json:
+                enabled: false
+        init:
+            enabled: false  #开启智能体初始化
+        jaip:
+            deploy-url: ${JAIP_DEPLOY_URL:http://127.0.0.1:8012} #jaip模型部署
+            connect:
+                url: ${JAIP_SERVER_URL:http://127.0.0.1:8005}   #jaip服务接口地址
+                ws-url: ${JAIP_WS_URL:ws://127.0.0.1:8005/api/v1/jaip/session}  #jaip服务ws地址
+                maxRetryAttempts: 10    #ws最大重连次数
+        tools:
+            inner-command:   #允许配置的命令工具
+                groups:
+                    - group: iot
+                      name: 物联网产品设备功能
+                      tools:
+                          "[deviceService:product]":
+                              - "*"
+                          "[deviceService:device]":
+                              - "*"
+                    - group: video
+                      name: 视联中心
+                      tools:
+                          "[mediaService:channel]":
+                              - "*"
+                    - group: knowledge
+                      hide: true  #不展示
+                      name: 知识库
+                      tools:
+                          "[knowledgeService]":
+                              - "*"
+                    - group: "visualization"
+                      name: "可视化相关功能"
+                      tools:
+                          "[visualizationService:project]":
+                              - '*'
+                    - group: "ai-alarm"
+                      name: "AI告警查询"
+                      tools:
+                          "[aiService:alarmManager]":
+                              - "*"
+        llm:
+            internal:
+                system-service:
+                    enabled: ${AI_AGENT_LLM_INTERNAL_SYSTEM_SERVICE_ENABLED:${AGENT_DASHSCOPE_ENABLED:false}}
+                providers:
+                    # deepseek
+                    -   provider: openai-compatible
+                        enabled: ${AGENT_DEEPSEEK_ENABLED:false}
+                        configuration:
+                            baseUrl: ${AGENT_DEEPSEEK_URL:https://api.deepseek.com}
+                            apiKey: ${AGENT_DEEPSEEK_API_KEY:}
+                        models:
+                            # 官方费率,根据实际情况调整
+                            -   id: deepseek-v4-flash
+                                alias: chat-fast
+                                input-rate: 0.15
+                                output-rate: 0.3
+                                cache-rate: 0.06
+                                reasoning-rate: 0.3
+                            -   id: deepseek-v4-pro
+                                alias: chat
+                                input-rate: 0.3
+                                output-rate: 0.6
+                                cache-rate: 0.0025
+                                reasoning-rate: 0.6
+                    # OpenAI
+                    -   provider: openai-compatible
+                        enabled: ${AGENT_OPENAI_ENABLED:false}
+                        configuration:
+                            baseUrl: ${AGENT_OPENAI_URL:https://api.openai.com/v1}
+                            apiKey: ${AGENT_OPENAI_API_KEY:}
+                        models:
+                            -   id: gpt-5.4
+                                alias: chat-pro
+                                input-rate: 2.663
+                                output-rate: 15.975
+                                cache-rate: 1.065
+                                reasoning-rate: 15.975
+                                context-window-tokens: 256000
+                            -   id: gpt-5.5
+                                alias: chat-max
+                                input-rate: 5.325
+                                output-rate: 31.95
+                                cache-rate: 2.13
+                                reasoning-rate: 31.95
+                                context-window-tokens: 256000
+                            -   id: gpt-image-2
+                                alias: image-pro
+                                call-rate: 2
+                                capabilities:
+                                    - image_generation
+                    # 阿里云百炼平台
+                    -   provider: aliyun-bailian-compatible
+                        enabled: ${AGENT_DASHSCOPE_ENABLED:false}
+                        configuration:
+                            baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
+                            apiKey: ${AGENT_DASHSCOPE_API_KEY:}
+                        models:
+                            # 默认对话模型
+                            -   id: qwen3.7-plus
+                                alias: chat
+                                json-schema-response-format: false
+                                input-rate: 0.2
+                                output-rate: 0.8
+                                cache-rate: 0.04
+                                reasoning-rate: 0.8
+                                capabilities:
+                                    - chat
+                                    - vision
+                                    - tool_call
+                            -   id: qwen3.7-max
+                                alias: chat-max
+                                json-schema-response-format: false
+                                input-rate: 1.2
+                                output-rate: 3.6
+                                cache-rate: 0.24
+                                reasoning-rate: 3.6
+                                capabilities:
+                                    - chat
+                                    - vision
+                                    - tool_call
+                            -   id: qwen3.7-flash
+                                alias: chat-flash
+                                json-schema-response-format: false
+                                input-rate: 0.02
+                                output-rate: 0.08
+                                cache-rate: 0.004
+                                reasoning-rate: 0.08
+                                capabilities:
+                                    - chat
+                                    - vision
+                                    - tool_call
+                                # 默认 embedding ,更换可能导致向量检索失效.
+                            -   id: qwen3-vl-embedding
+                                alias: default-embedding
+                                input-rate: 0.07
+                                input-text-rate: 0.07
+                                input-image-rate: 0.18
+                                capabilities:
+                                    - image_embedding
+                            -   id: text-embedding-v4
+                                alias: text-embedding
+                                input-rate: 0.05
+                                capabilities:
+                                    - embedding
+                            -   id: qwen3-coder-plus
+                                alias: coder-pro
+                                json-schema-response-format: false
+                                input-rate: 0.4
+                                output-rate: 1.6
+                                cache-rate: 0.08
+                                reasoning-rate: 0
+                                capabilities:
+                                    - chat
+                                    - vision
+                                    - tool_call
+                            -   id: qwen3.7-plus
+                                alias: default-vl
+                                json-schema-response-format: false
+                                input-rate: 0.2
+                                output-rate: 0.8
+                                cache-rate: 0.04
+                                reasoning-rate: 0.8
+                                capabilities:
+                                    - chat
+                                    - vision
+                            # 单目标裁剪属性提取使用低成本视觉模型，与整帧/关系模型解耦。
+                            -   id: qwen3.7-flash
+                                alias: target-feature-vl
+                                json-schema-response-format: false
+                                input-rate: 0.02
+                                output-rate: 0.08
+                                cache-rate: 0.004
+                                reasoning-rate: 0.08
+                                capabilities:
+                                    - chat
+                                    - vision
+    cv-image-embedding:
+        base-url: ${AI_CV_IMAGE_EMBEDDING_BASE_URL:http://127.0.0.1:8092}
+        api-key: ${AI_CV_IMAGE_EMBEDDING_API_KEY:}
+        timeout: ${AI_CV_IMAGE_EMBEDDING_TIMEOUT:5s}
+        face:
+            path: ${AI_CV_IMAGE_EMBEDDING_FACE_PATH:/api/v1/features/face}
+            name-prefix: ${AI_CV_IMAGE_EMBEDDING_FACE_NAME_PREFIX:face-person}
+        body:
+            path: ${AI_CV_IMAGE_EMBEDDING_BODY_PATH:/api/v1/features/body}
+            name-prefix: ${AI_CV_IMAGE_EMBEDDING_BODY_NAME_PREFIX:person-embedding}
+            timeout: ${AI_CV_IMAGE_EMBEDDING_BODY_TIMEOUT:${AI_CV_IMAGE_EMBEDDING_TIMEOUT:5s}}
+    search:
+        base-url: ${AI_SEARCH_BASE_URL:http://127.0.0.1:8080}
+        face-vector-dimension: 512
+        vector-auth:
+            enabled: ${AI_SEARCH_VECTOR_AUTH_ENABLED:false}
+            username: ${AI_SEARCH_VECTOR_USERNAME:}
+            password: ${AI_SEARCH_VECTOR_PASSWORD:}
+        image-analysis:
+            # 百炼客户端启动时校验摘要和向量密钥，配置完整后再切换为 bailian。
+            provider: ${AI_SEARCH_IMAGE_ANALYSIS_PROVIDER:legacy}
+            neutral: # 使用中性客户端访问大模型,走 ai.agent.llm.internal配置的模型路由来访问大模型.
+                scene-summary-model: ${AI_SEARCH_NEUTRAL_SCENE_SUMMARY_MODEL:default-vl}
+                target-feature-model: ${AI_SEARCH_NEUTRAL_TARGET_FEATURE_MODEL:target-feature-vl}
+                image-embedding-model: ${AI_SEARCH_NEUTRAL_IMAGE_EMBEDDING_MODEL:default-embedding}
+            bailian:
+                scene-summary-base-url: ${AI_SEARCH_BAILIAN_SCENE_SUMMARY_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+                scene-summary-model: ${AI_SEARCH_BAILIAN_SCENE_SUMMARY_MODEL:qwen-vl-max}
+                scene-summary-api-key: ${AI_SEARCH_BAILIAN_SCENE_SUMMARY_API_KEY:}
+                embedding-base-url: ${AI_SEARCH_BAILIAN_EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding}
+                embedding-model: ${AI_SEARCH_BAILIAN_EMBEDDING_MODEL:qwen3-vl-embedding}
+                embedding-api-key: ${AI_SEARCH_BAILIAN_EMBEDDING_API_KEY:}
+            featureProfiles:
+                face-arcface-v1:
+                    vectorSlot: face
+                    dimension: 512
+                    metric: COSINE
+                    qualityRequired: false
+                    identityMatcher: face_library
+                    state: retired
+                face-arcface-v2:
+                    vectorSlot: face
+                    dimension: 512
+                    metric: COSINE
+                    qualityRequired: false
+                    identityMatcher: face_library
+                    state: active
+            faceLibraryModelProfile: face-arcface-v2
+        face-match-score-threshold: 0.6
+        search:
+            default-scope: ${AI_SEARCH_DEFAULT_SCOPE:target}
+            candidate-multiplier: ${AI_SEARCH_CANDIDATE_MULTIPLIER:5}
+            max-candidates: ${AI_SEARCH_MAX_CANDIDATES:500}
+            # 共享规划器执行时间/已发布标签过滤，原句向量沿用当前 embedding 提供商。
+            text-to-image-vector-min-score: ${AI_SEARCH_TEXT_TO_IMAGE_VECTOR_MIN_SCORE:0.60}
+            query-understanding-enabled: ${AI_SEARCH_QUERY_UNDERSTANDING_ENABLED:true}
+            query-understanding-person-enabled: ${AI_SEARCH_QUERY_UNDERSTANDING_PERSON_ENABLED:false}
+            target-score-strategy: ${AI_SEARCH_TARGET_SCORE_STRATEGY:weighted_sum}
+            rerank-enabled: ${AI_SEARCH_RERANK_ENABLED:false}
+            rerank-provider: ${AI_SEARCH_RERANK_PROVIDER:dashscope-vision}
+            rerank-model: ${AI_SEARCH_RERANK_MODEL:qwen3-vl-rerank}
+            rerank-verification-enabled: ${AI_SEARCH_RERANK_VERIFICATION_ENABLED:false}
+            rerank-candidate-size: ${AI_SEARCH_RERANK_CANDIDATE_SIZE:20}
+            rerank-result-size: ${AI_SEARCH_RERANK_RESULT_SIZE:}
+            rerank-max-candidates: ${AI_SEARCH_RERANK_MAX_CANDIDATES:40}
+            rerank-timeout: ${AI_SEARCH_RERANK_TIMEOUT:20s}
+            rerank-fusion-strategy: ${AI_SEARCH_RERANK_FUSION_STRATEGY:weighted_sum}
+            rerank-baseline-weight: ${AI_SEARCH_RERANK_BASELINE_WEIGHT:0.5}
+            rerank-weight: ${AI_SEARCH_RERANK_WEIGHT:0.5}
+            # 扩召与最终准入独立；未配置时保持原向量门槛。
+            rerank-candidate-min-score: ${AI_SEARCH_RERANK_CANDIDATE_MIN_SCORE:}
+            rerank-min-score: ${AI_SEARCH_RERANK_MIN_SCORE:}
+            rerank-api:
+                url: ${AI_SEARCH_RERANK_URL:https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank}
+                api-key: ${AI_SEARCH_RERANK_API_KEY:}
+                max-images: ${AI_SEARCH_RERANK_MAX_IMAGES:40}
+                multi-round-enabled: ${AI_SEARCH_RERANK_MULTI_ROUND_ENABLED:false}
+        force-retrieval-index-enabled: true
+        retrieval-index-task-types:
+            - reviewHandle
+        media:
+            allow-private-host-download: ${AI_SEARCH_ALLOW_PRIVATE_HOST_DOWNLOAD:false}
+knowledge:
+    base:
+        default-ai:
+            url: ${KNOWLEDGE_BASE_DEFAULT_AI_URL:${ai.agent.jaip.connect.url}}
 jetlinks:
-    server-id: ${spring.application.name}:${server.port} #设备服务网关服务ID,不同服务请设置不同的ID
+    sso:
+        browser-state-timeout: ${JETLINKS_SSO_BROWSER_STATE_TIMEOUT:10m}
+        browser-ticket-key: ${JETLINKS_SSO_BROWSER_TICKET_KEY:}
+        require-browser-ticket-key: ${JETLINKS_SSO_REQUIRE_BROWSER_TICKET_KEY:false}
+    server-id: ${spring.application.name}:${server.port} #集群节点ID,不同集群节点请设置不同的ID
     cluster:
         id: ${jetlinks.server-id}
         name: ${spring.application.name}
         port: 1${server.port} # 集群通信通信本地端口
-        external-host: 127.0.0.1  #集群节点通信对外暴露的host
-        external-port: ${jetlinks.cluster.port} #集群节点通信对外暴露的端口
+        external-host: ${CLUSTER_EXTERNAL_HOST:127.0.0.1}  #集群节点通信对外暴露的host
+        external-port: ${CLUSTER_EXTERNAL_PORT:${jetlinks.cluster.port}} #集群节点通信对外暴露的端口
         rpc-port: 2${server.port} # 集群节点本地RPC端口
-        rpc-external-host: ${jetlinks.cluster.external-host}  #集群节点RPC对外暴露host
-        rpc-external-port: 2${server.port} #集群节点RPC对外暴露端口
-    #    seeds:  #集群种子节点,集群时,配置为集群节点的 external-host:external-port
-    #      - 127.0.0.1:18844
+        rpc-external-host: ${RPC_EXTERNAL_HOST:${jetlinks.cluster.external-host}}  #集群节点RPC对外暴露host
+        rpc-external-port: ${RPC_EXTERNAL_PORT:${jetlinks.cluster.rpc-port}} #集群节点RPC对外暴露端口
+        rpc-token: ${RPC_TOKEN:J@t1iNksR9~} # 集群节点RPC通信token,生产环境请修改
+        seeds: ${CLUSTER_SEEDS:127.0.0.1:18800} #集群种子节点,集群时,配置为api网关节点的 external-host:external-port
+        config-storage-namespace: auth,business,file,ai,iot,rule
+    microservice:
+        discovery:
+            enabled: true # 开启平台内置的服务发现,需要设置jetlinks.cluster.seeds为网关服务以加入集群.
+            register-self: true
+            instance:
+                host: ${jetlinks.cluster.external-host}
+        token:
+            jwt:
+                #用于编码jwt的私钥,禁止泄漏,生产环境请更换此KEY,可使用test下的RsaGenerator生成.
+                encode-key: ${JWT_PRIMARY_KEY}
+                #用于解码jwt的公钥
+                decode-key: ${JWT_PUBLIC_KEY}
+    logging:
+        system:
+            context:
+                server: ${spring.application.name}
     authentication:
         defaults:
             user:
                 admin:
                     - "*:*"
-    logging:
-        system:
-            context:
-                server: ${jetlinks.server-id}
-    protocol:
-        spi:
-            enabled: false # 为true时开启自动加载通过依赖引入的协议包
-    device:
-        registry:
-            auto-discover: enabled  #当无法从注册中心获取设备时,尝试从数据库中获取,并自动注册到注册中心.
-        storage:
-            default-policy: default-row # 默认设备数据存储策略
-            enable-last-data-in-db: false # 是否将设备最新到数据存储到数据库
-    #      log:
-    #        excludes: # 这些日志不存储
-    #          - REPORT_PROPERTY
-    tag:
-        auto-delete:
-            enabled: true  #删除物模型的标签时，自动删除对应的标签值
     user-init:
         enabled: true
         users:
@@ -185,43 +458,95 @@ jetlinks:
                 type: admin
                 password: ${ADMIN_USER_PASSWORD:HT@@sv2Pd0}
                 status: 1
+    protocol:
+        spi:
+            enabled: false # 为true时开启自动加载通过依赖引入的协议包
+    device:
+        storage:
+            default-policy: default-row # 默认设备数据存储策略
+            enable-last-data-in-db: false # 是否将设备最新到数据存储到数据库
+    #      log:
+    #        excludes: # 这些日志不存储
+    #          - REPORT_PROPERTY
+        principal:
+            enabled: true
+        asset:
+            enabled: true
+        transparent-codec:
+            enabled: true # 透明传输编解码器总开关
+            modbus:
+                enabled: true # Modbus透明传输编解码器
+            jsr223:
+                enabled: false # 脚本(JSR223)透明传输编解码器
+    edge:
+        gateway:
+            principal-enabled: true # 开启使用身份方式接入边缘网关
+    things:
+        metric:
+            enabled: true # 单体部署包含业务指标的管理与计算能力
+            management:
+                enabled: true
+        metadata:
+            preprocessor:
+                enabled: true # 开启物模型预处理
+        data:
+            namespace: iot
+            auto-updater:
+                tags: [ "device" ]
+                properties: [ "device","collector" ]
+            store:
+                max-size-each-property: 8 # 本地缓存的设备属性数量,会影响内存和磁盘占用.
+    application:
+        enabled: true
+        id: ${spring.application.name}
+        name: ${spring.application.name}
+        description: "提供稳定灵活的物联网核心能力基础功能模块，助力企业快速搭建属于自己的物联网平台"
 rule:
     engine:
         server-id: ${jetlinks.server-id}
         server-name: ${spring.application.name}
-area:
-    builtin:
-        enabled: true # 为true时,初次启动会加载内置地区到数据库
+        scene:
+            enable-recorder: true
+            alarm-trigger:
+                enabled: true
+            command-action:
+                enabled: true
+            notify-action:
+                enabled: true
+            multi-trigger:
+                enabled: true
+        executor-filter:
+            enabled: true
+            excludes:
+                - notifier # 消息通知由通知服务执行
+                - timer # 定时任务由规则引擎服务统一执行
 logging:
     level:
-        org.jetlinks: debug
-        rule.engine: debug
-        org.hswebframework: debug
-        org.springframework.transaction: debug
-        org.springframework.data.r2dbc.connectionfactory: warn
+        org.jetlinks: info
+        rule.engine: info
+        org.hswebframework: info
+        org.springframework.transaction: info
+        org.springframework.data.r2dbc.connectionfactory: info
         io.micrometer: warn
         org.hswebframework.expands: error
-        system: debug
-        org.jetlinks.rule.engine: debug
-        org.jetlinks.supports.event: warn
+        system: info
+        org.jetlinks.rule.engine: info
+        org.jetlinks.gateway: info
         org.springframework: warn
         org.apache.kafka: warn
-        org.jetlinks.pro.device.message.writer: warn
-        org.jetlinks.pro.elastic.search.service: warn
-        org.jetlinks.pro.elastic.search.service.reactive: warn
-        org.jetlinks.pro.network: warn
-        org.jetlinks.demo: warn
-        io.vertx.mqtt.impl: warn
-        org.jetlinks.supports.device.session: warn
-        org.elasticsearch.deprecation: off
-        org.jetlinks.supports.cluster: warn
-        #    org.springframework.data.elasticsearch.client: trace
-        #    org.elasticsearch: error
-        org.jetlinks.pro.influx: trace
-        org.elasticsearch.deprecation.search.aggregations.bucket.histogram: off
-        "org.springframework.context.support.PostProcessorRegistrationDelegate$BeanPostProcessorChecker": error
+        org.jetlinks.pro.device.message.writer: info
+        org.jetlinks.supports: warn
+        org.springframework.context.support.PostProcessorRegistrationDelegate$BeanPostProcessorChecker: error
         "org.elasticsearch.client.RestClient": error
-    config: classpath:logback-spring.xml
+        "org.jetlinks.pro.buffer": warn
+        "org.hswebframework.web.starter.i18n": warn
+        "org.jetlinks.pro.tracing.LocalTracingService": warn
+        "org.jetlinks.pro.things.data.LocalFileThingsDataManager": warn
+        "io.rsocket": warn
+        "io.scalecube": warn
+        "io.vertx.core.net.impl.ConnectionBase": off
+        "org.jetlinks.pro.network.monitor": error
+        root: info
     logback:
         rollingpolicy:
             max-file-size: 100MB
@@ -233,39 +558,79 @@ logging:
     threshold:
         file: INFO # 文件只记录INFO以上的日志
         console: TRACE
-        event: WARN # 事件日志只记录WARN以上的日志
-
-zlmedia:
-    embedded:
-        config:
-            # 单个录像文件最大时长,单位秒
-            "protocol.mp4_max_second": "300"
-            # 通过流媒体直接播放时是否允许跨域
-            "http.allow_cross_domains": 1
-            # rtp 推g711音频的间隔
-            "rtp_proxy.rtp_g711_dur_ms": 20
-            # rtp 超时代理时间
-            "rtp_proxy.timeoutSec": 99999
-            # PCMA 优先,语音对讲场景下,设置摄像头语音格式为最前面的格式
-            "rtc.preferredCodecA": "PCMA,PCMU,opus,mpeg4-generic"
-            # 延迟推送无人观看通知
-            "general.streamNoneReaderDelayMS": 1000
-    # 以下配置建议使用内嵌流媒体时开启
-    play:
-        # 开启视频播放权限校验
-        device-auth:
-            enabled: true
-        # 开启播放时自动推流,通过分享链接播放时自动点播并推流.
-        device-auto-push:
-            enabled: true
-            stop-when-no-player: true # 无人播放自动停止推流
-            stop-check-interval: 60s # 自动停止检查间隔
-    hook:
-        # 开启hook权限校验
-        auth:
-            enabled: true
-    cluster:
-        enabled: false
+        event: WARN
+    config: classpath:logback-spring.xml
+springdoc:
+    security:
+        enabled: true
+    swagger-ui:
+        urls:
+            - url: /v3/api-docs/iot-service
+              name: 设备管理服务
+            - url: /v3/api-docs/notify-service
+              name: 消息通知服务
+            - url: /v3/api-docs/rule-engine-service
+              name: 规则引擎服务
+            - url: /v3/api-docs/visualization-service
+              name: 可视化服务
+            - url: /v3/api-docs/ai-service
+              name: 人工智能服务
+        use-root-path: false
+        enabled: true
+        disable-swagger-default-url: true
+    group-configs:
+        -   group: 设备管理相关接口
+            display-name: 设备管理服务
+            packages-to-scan:
+                - org.jetlinks.pro.device
+                - org.jetlinks.pro.geo.web
+                - org.jetlinks.pro.media.web
+            paths-to-exclude:
+                - /device-instance/**
+                - /device-product/**
+                - /protocol/**
+                - /api/v1/geo/object/**
+        -   group: 规则引擎相关接口
+            display-name: 规则引擎服务
+            packages-to-scan:
+                - org.jetlinks.pro.rule.engine.web
+            paths-to-exclude: /api/**
+        -   group: 通知管理相关接口
+            display-name: 消息通知服务
+            packages-to-scan:
+                - org.jetlinks.pro.notify
+        -   group: 设备接入相关接口
+            packages-to-scan:
+                - org.jetlinks.pro.network.manager.web
+                - org.jetlinks.pro.device.web
+            paths-to-match:
+                - /gateway/**
+                - /network/**
+                - /protocol/**
+        -   group: 系统管理相关接口
+            display-name: 认证服务
+            packages-to-scan:
+                - org.jetlinks.pro.auth
+                - org.hswebframework.web.system.authorization.defaults.webflux
+                - org.hswebframework.web.file
+                - org.hswebframework.web.authorization.basic.web
+                - org.jetlinks.pro.openapi.manager.web
+                - org.jetlinks.pro.logging.controller
+                - org.jetlinks.pro.tenant.web
+        -   group: 业务管理相关接口
+            display-name: 业务管理服务
+            packages-to-scan:
+                - org.jetlinks.pro.inspection.web
+        -   group: 可视化相关接口
+            display-name: 可视化服务
+            packages-to-scan:
+                - org.jetlinks.pro.visualization.web
+        -   group: 人工智能相关接口
+            display-name: 人工智能服务
+            packages-to-scan:
+                - org.jetlinks.pro.ai
+    cache:
+        disabled: false
 vertx:
     max-event-loop-execute-time-unit: seconds
     max-event-loop-execute-time: 30
@@ -281,60 +646,103 @@ micrometer:
                 step: 30s
         ignore:
             - jetlinks-metrics #忽略内部监控信息
-springdoc:
-    swagger-ui:
-        path: /swagger-ui.html
-    #  packages-to-scan: org.jetlinks
-    group-configs:
-        -   group: 设备管理相关接口
-            packages-to-scan:
-                - org.jetlinks.pro.device
-                - org.jetlinks.pro.geo.web
-                - org.jetlinks.pro.media.web
-            paths-to-exclude:
-                - /device-instance/**
-                - /device-product/**
-                - /protocol/**
-                - /api/v1/geo/object/**
-        -   group: 规则引擎相关接口
-            packages-to-scan: org.jetlinks.pro.rule.engine.web
-            paths-to-exclude: /api/**
-        -   group: 通知管理相关接口
-            packages-to-scan: org.jetlinks.pro.notify.manager.web
-        -   group: 设备接入相关接口
-            packages-to-scan:
-                - org.jetlinks.pro.network.manager.web
-                - org.jetlinks.pro.device.web
-            paths-to-match:
-                - /gateway/**
-                - /network/**
-                - /protocol/**
-        -   group: 系统管理相关接口
-            packages-to-scan:
-                - org.jetlinks.pro.auth
-                - org.hswebframework.web.system.authorization.defaults.webflux
-                - org.hswebframework.web.file
-                - org.hswebframework.web.authorization.basic.web
-                - org.jetlinks.pro.openapi.manager.web
-                - org.jetlinks.pro.logging.controller
-                - org.jetlinks.pro.tenant.web
-    cache:
-        disabled: false
+zlmedia:
+    embedded:
+        config:
+            # 单个录像文件最大时长,单位秒
+            "protocol.mp4_max_second": "300"
+            # 通过流媒体直接播放时是否允许跨域
+            "http.allow_cross_domains": 1
+            # rtp 推g711音频的间隔
+            "rtp_proxy.rtp_g711_dur_ms": 20
+            # rtp 超时代理时间
+            "rtp_proxy.timeoutSec": 99999
+            # PCMA 优先,语音对讲场景下,设置摄像头语音格式为最前面的格式
+            "rtc.preferredCodecA": "PCMA,PCMU,opus,mpeg4-generic"
+            # 延迟推送无人观看通知
+            "general.streamNoneReaderDelayMS": 1000
+            # RTSP 截图使用 TCP 拉流，输出单帧 MJPEG
+            "ffmpeg.snap": "%s -rtsp_transport tcp -i %s -y -f mjpeg -frames:v 1 -an %s"
+            # HTTP 请求大小上限，单位字节
+            "http.maxReqSize": 40960000
+            # HTTP 连接空闲超时，单位秒
+            "http.keepAliveSecond": 60
+    # 以下配置建议使用内嵌流媒体时开启
+    play:
+        # 开启视频播放权限校验
+        device-auth:
+            enabled: true
+        # 开启播放时自动推流,通过分享链接播放时自动点播并推流.
+        device-auto-push:
+            enabled: true
+            stop-when-no-player: true # 无人播放自动停止推流
+            stop-check-interval: 10s # 自动停止检查间隔
+    hook:
+        # 开启hook权限校验
+        auth:
+            enabled: true
+    # 开启集群支持.
+    cluster:
+        # 关闭zlmedia溯源集群,由平台来处理
+        enabled: false
+timescaledb:
+    enabled: true
+    shared-spring: true
+    r2dbc:
+        url: r2dbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_DATABASE:jetlinks}
+        username: ${DB_USERNAME:postgres}
+        password: ${DB_PASSWORD:jetlinks}
+    schema: ${easyorm.default-schema}
+    time-series: # 时序数据(监控、统计)
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
+        retention-policies:
+            - table: "device_metrics"
+              interval: "30d"
+            - table: "device_gateway_monitor"
+              interval: "30d"
+            - table: "device_session_metric"
+              interval: "30d"
+            - table: "net_monitor"
+              interval: "30d"
+            - table: "tenant_usage_metrics"
+              interval: "31d"
+            - table: "rule_engine_execute_event"
+              interval: "15d"
+            - table: "rule_engine_execute_log"
+              interval: "15d"
+            - table: "system_monitor"
+              interval: "30d"
+    things-data:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_THING_CHUNK:1d}
+        # 可按部署设置 timescaledb.things-data.retention-policy，例如 30d
+    policy-schema: public
 messaging:
     mqtt:
         enabled: true
-        port: 11883
-        host: 0.0.0.0
-sso:
-    token-set-page-url: http://localhost:9000/api/token-set.html
-    bind-page-url: http://localhost:9000/#/account/center/bind
-    base-url: http://localhost:9000/api
-api:
-    urls:
-        big-screen-path: http://localhost:9002/
-    base-path: http://127.0.0.1:${server.port}/
+        port: ${MESSAGING_MQTT_PORT:11883}
+        host: ${MESSAGING_MQTT_HOST:0.0.0.0}
+management:
+    health:
+        elasticsearch:
+            enabled: false
+    elastic:
+        metrics:
+            export:
+                enabled: false
+    simple:
+        metrics:
+            export:
+                enabled: false
+network:
+    resources:
+        - 1883-1890
+        - 8800-8810
+        - 5060-5061
 trace:
-    enabled: false
+    enabled: true
     otlp:
         enabled: false
         endpoint: "http://127.0.0.1:4317"
@@ -343,10 +751,30 @@ trace:
         max-store-time: 30m
         max-store-size: 1000000
         error-only: false
+    ignore-spans:
+        - "/device/*/upstream"
+        - "/device/*/decode"
+        - "/device/*/downstream"
+        - "/java/TimeSeriesMessageWriterConnector/writeDeviceMessageToTs"
+        - "/java/DeviceStatusMeasurementProvider/incrementOnline"
+        - "/java/DeviceMessageMeasurementProvider/incrementMessage"
+        - "/java/DeviceGeoDataWriter/handleDeviceGeoProperty"
+        - "/java/DefaultDeviceDataManager/upgradeDeviceFirstPropertyTime"
+file:
+    manager:
+        storage-base-path: ./data/files
+        read-buffer-size: 64KB
+        stateless:
+            enabled: false
+        upload-filter:
+            enabled: false
 system:
     config:
         scopes:
-            -   id: front
+            -   id: front  #兼容旧配置
+                name: 前端配置
+                public-access: true
+            -   id: authentication-service-front
                 name: 前端配置
                 public-access: true
             -   id: paths
@@ -357,66 +785,90 @@ system:
                         name: 接口根路径
                         default-value: http://localhost:9000/api
                     -   key: sso-redirect
-                        name: sso回调路径
+                        name: sso认证成功默认回调路径
                         default-value: http://localhost:9000
                     -   key: sso-bind
                         name: sso用户绑定路径
                         default-value: http://localhost:9000/#/account/center/bind
                     -   key: sso-token-set
-                        name: sso登陆成功后Token设置路径
+                        name: ssoToken设置路径
                         default-value: http://localhost:9000/api/token-set.html
-
+                    -   key: share-path
+                        name: 分享访问路径
+                        default-value: "${SYSTEM_CONFIG_PATHS_SHARE_PATH:http://localhost:9100/#/share/authorize}"
+                    -   key: ai-agent-link
+                        name: AI智能体发布路径
+                        default-value: http://localhost:9000/#/agent/agentDevelopment/applicationList/webLink
             -   id: amap
                 name: 高德地图配置
                 public-access: false
                 properties:
                     -   key: apiKey # 配置id
                         name: 高德地图ApiKey # 名称
-#            default-value: "请输入高德地图的apikey" # 默认值
-management:
-    defaults:
-        metrics:
-            export:
-                enabled: false
-    simple:
-        metrics:
-            export:
-                enabled: false
-    health:
-        elasticsearch:
-            enabled: false
-    elastic:
-        metrics:
-            export:
-                enabled: false
-file:
-    manager:
-        storage-base-path: "./data/files"
-        read-buffer-size: 64KB
-network:
-    resources:
-        - 1883-1890
-        - 8800-8810
-        - 5060-5061
-timescaledb:
-    enabled: false
-    shared-spring: true # 当平台也使用timescaledb时可以设置为true,共享平台的数据库连接.
-    r2dbc: # R2dbcProperties  shared-spring 为false时需要设置相关配置
-        url: r2dbc:postgresql://localhost:5432/jetlinks
-        username: postgres
-        password: jetlinks
-        pool:
-            max-size: 64
-    schema: public # 数据存储的schema
-    write-buffer: # BufferProperties 写入缓冲配置,数据将缓冲进行批量写入
-        parallelism: 8 # 缓冲写入并行度
-        size: 1000 # 最大缓存数量
-        timeout: 1s # 缓冲超时时间
-    time-series:
-        enabled: true # 开启时序数据支持,平台监控统计等将记录到timescaledb
-        retention-policy: 30d #数据保留策略
-        chunk-time-interval: 1d # 数据分区间隔,相同间隔内的数据将存储到一个分区,根据查询需求调整
-    things-data:
-        enabled: true # 开启物（设备）数据存储策略支持
-        chunk-time-interval: 7d # 数据分区间隔,相同间隔内的数据将存储到一个分区,根据查询需求调整
-        #retention-policy: 30d  # 设备存储策略的保留策略
+captcha:
+    tianai:
+        enabled: true
+    enabled: true
+    ttl: 5m
+visualization:
+    command:
+        filter:
+            include:
+                -   group: "iot"
+                    name: "IoT平台"
+                    description: "IoT平台相关数据"
+                    services:
+                        "[deviceService:product]":
+                            -   commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryPager
+                                    - QueryList
+                                    - QueryById
+                                    - Count
+                        "[deviceService:device]":
+                            -   commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - QueryPager
+                                    - QueryList
+                                    - QueryById
+                                    - Count
+                                    - SubscribeDeviceProperty
+                                    - SubscribeDeviceProperties
+                            -   commandExpands:
+                                    forAction: true
+                                commands:
+                                    - FunctionInvoke
+                                    - WriteProperty
+                -   group: "ai-alarm"
+                    name: "AI告警查询"
+                    description: "AI告警只读查询数据"
+                    services:
+                        "[aiService:alarmManager]":
+                            -   commandExpands:
+                                    forQuery: true
+                                commands:
+                                    - "*"
+                -   group: "datasource"
+                    name: "数据源"
+                    description: "自定义数据源"
+                    services:
+                        "[datasource.*]":
+                            -   commands:
+                                    - '*'
+# 限制边缘端可访问的命令
+agent:
+    command:
+        filter:
+            enabled: true
+            includes:
+                "[fileService]": ["*"]
+                "[netProxyService]": ["*"]
+                "[aiService:taskOperation]": [ "UpdateAiTaskOperation" ]
+                "[aiService:modelManager]": [ "PrepareAiModelDeploy" ]
+                "[mediaService:channel]": [ "QueryPager","QueryList","QueryById","Count" ]
+                "[pluginService:driver]": [ "QueryPager","QueryList","QueryById","Count" ]
+                "[deviceService:device]": [ "QueryPager","QueryList","QueryById","Count" ]
+                "[deviceService:product]": [ "QueryPager","QueryList","QueryById","Count" ]
+                "[deviceService:protocol]": [ "QuerySupportTransportProtocols","QueryTransportDetail","QueryPager","QueryList","QueryById","Count" ]

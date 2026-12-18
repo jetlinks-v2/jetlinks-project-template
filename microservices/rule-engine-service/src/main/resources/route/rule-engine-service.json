@@ -1,5 +1,10 @@
 [
     {
+        "path": "/metric/**",
+        "authorize": true,
+        "order": -1
+    },
+    {
         "path": "/alarm/**",
         "authorize": true,
         "order": -1

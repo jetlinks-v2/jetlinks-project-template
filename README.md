@@ -1,6 +1,6 @@
 # JetLinks 项目脚手架
 
-`2.20` 分支用于基于 JetLinks 平台的二次开发：Java 17、JetLinks `2.20.0-SNAPSHOT`、Spring Boot `3.4.13`。平台依赖统一由根 `pom.xml` 的 `jetlinks.pro.version` 和 `jetlinks-parent` BOM 管理，应用自己的版本与平台依赖版本分别维护。
+`2.21` 分支用于基于 JetLinks 平台的二次开发：Java 21、JetLinks `2.21.0-SNAPSHOT`、Spring Boot `3.4.13`。平台依赖统一由根 `pom.xml` 的 `jetlinks.pro.version` 和 `jetlinks-parent` BOM 管理，应用自己的版本与平台依赖版本分别维护。
 
 > [!WARNING]
 > **生产环境必须更换默认 JWT 密钥对。** 模板为兼容开发与演示环境保留了已公开的默认密钥，不能用于生产。部署时须注入独立密钥对，并同步所有验签服务的公钥，详见 [JWT 密钥与生产环境](#jwt-密钥与生产环境)。
@@ -9,12 +9,13 @@
 
 ```text
 jetlinks-project-template
-├── bootstrap                         平台单体启动参考
+├── bootstrap                         整合服务 all-in-one-service（8200）
+├── shared-resources                  设备指标与签发服务开发配置
 ├── runtime-ui                        当前项目前端工作区
 │   ├── jetlinks-web-core             平台前端壳与共享能力
 │   └── modules                       标准 UI、SaaS 扩展及独立业务 UI
 ├── microservices                     平台及独立应用的微服务启动模块
-│   ├── api-gateway-service           API 网关
+│   ├── api-gateway-service           独立 API 网关（8800）
 │   ├── authentication-service        认证服务
 │   ├── demo-service                  独立应用示例启动服务
 │   ├── file-service                  文件服务
@@ -35,10 +36,10 @@ jetlinks-project-template
 
 ### 创建项目
 
-在 [GitHub 模板创建页](https://github.com/jetlinks-v2/jetlinks-project-template/generate) 创建仓库时，确保包含 `2.20` 分支；也可以直接克隆指定分支：
+在 [GitHub 模板创建页](https://github.com/jetlinks-v2/jetlinks-project-template/generate) 创建仓库时，确保包含 `2.21` 分支；也可以直接克隆指定分支：
 
 ```bash
-git clone --branch 2.20 --single-branch --recurse-submodules -o template git@github.com:jetlinks-v2/jetlinks-project-template.git {新的项目名称}
+git clone --branch 2.21 --single-branch --recurse-submodules -o template git@github.com:jetlinks-v2/jetlinks-project-template.git {新的项目名称}
 cd {新的项目名称}
 git remote add origin {项目远程仓库地址}
 ```
@@ -59,7 +60,7 @@ pnpm install
 pnpm dev
 
 # 开发时指定实际后端网关
-pnpm dev:proxy http://localhost:8844
+pnpm dev:proxy http://localhost:8800
 
 # 生产构建
 pnpm build
@@ -68,7 +69,7 @@ pnpm build
 pnpm build:modules my-business-ui
 ```
 
-前端环境配置位于 `runtime-ui/.env*`，开发端口由 `VITE_PORT` 决定；按目标项目配置 `VITE_APP_PROJECT_CODE`、`VITE_APP_DEV_PROXY_URL` 和 `VITE_PUBLIC_PATH`。`VITE_APP_NAME=iot` 用于存储命名及默认系统菜单查询，不替换为本地工程名；进入业务应用后，平台按应用实例作用域查询 `owner=app` 菜单。构建产物位于 `runtime-ui/dist/`，可独立部署。前端运行环境与后端 Maven 的 `saas.enabled` 依赖开关分别配置。
+前端环境配置位于 `runtime-ui/.env*`，开发端口由 `VITE_PORT` 决定；按目标项目配置 `VITE_APP_PROJECT_CODE`、`VITE_APP_DEV_PROXY_URL` 和 `VITE_PUBLIC_PATH`。`VITE_APP_NAME=iot` 用于存储命名及默认系统菜单查询，不替换为本地工程名；进入业务应用后，平台按应用实例作用域查询 `owner=app` 菜单。构建产物位于 `runtime-ui/dist/`，可独立部署。前端运行环境与后端 Maven 的 `saas` profile 分别配置。
 
 新增业务页面放在 `runtime-ui/modules/` 的独立模块，通过 `index.ts`、`baseMenu.ts` 等平台入口接入；实际需要公共扩展时再声明 `register.ts`，复用现有路由、菜单、权限和公共组件。
 
@@ -88,29 +89,55 @@ pnpm build:modules my-business-ui
 </servers>
 ```
 
-### 构建与 profile
+平台快照需配套更新。整合服务和拆分版依赖 `ontology-*` 与 `relation-component` 的同一代业务类型归属接口。若私服缺少本体快照，或本机缓存的旧实现导致 `Incompatible business type membership provider`，请使用配套的 2.21 制品。有源码权限时，可先在对应版本的 `jetlinks-ontology` 根目录执行 `mvn -Dmaven.test.skip=true install`，再回到模板构建。
+
+### 构建与启动
+
+默认使用独立网关和整合服务。升级原单进程部署时，前端和反向代理从 `8844` 改到网关 `8800`，新增网关进程，停止旧实例后再切换流量。整合服务和拆分核心服务会发布相同的能力，不能加入同一个集群。
+
+| 部署方式 | 普通构建（默认关闭 SaaS） | 接入 SaaS |
+| --- | --- | --- |
+| 网关 + 整合服务 | `mvn clean package` | `mvn -Psaas clean package` |
+| 网关 + 拆分微服务 | `mvn -Pmicroservice clean package` | `mvn -Pmicroservice,saas clean package` |
+
+`standalone` 是根 POM 的默认 profile。显式选择其他根 profile 会取消该默认值，例如同时构建整合版和示例使用 `-Pstandalone,example`。切换 SaaS 或存储选项时执行 `clean`，清除上次打包的资源。
+
+在仓库根目录完成 Maven 构建后，选择与产物匹配的 Compose 文件。Dockerfile 使用本地 `target/application.jar`，需要能获取 `jetlinks/base-jdk-21`、Redis、TimescaleDB 和 Elasticsearch 镜像。
 
 ```bash
-# 默认构建平台单体启动参考，SaaS 默认启用
-mvn -U clean compile
+# 整合版，使用 bootstrap 和网关的构建产物
+docker compose -f bootstrap/docker-compose.yml up -d --build
 
-# 构建平台微服务，SaaS 同样默认启用
-mvn -U -Pmicroservice clean compile
-
-# 构建独立 MVC 服务及其依赖示例
-mvn -U -Pexample -pl modules/examples/mvc-service -am clean compile
-
-# 构建并验证独立应用示例
-mvn -Pdemo -pl microservices/demo-service -am verify
-
-# 显式关闭 SaaS；可与 standalone、microservice、example 等 profile 组合
-mvn -Pmicroservice -Dsaas.enabled=false clean compile
-
-# Elasticsearch 默认使用 7.x；切换为 8.x 时使用统一选择属性
-mvn -Pmicroservice -Delasticsearch.major=8 clean compile
+# 或者使用拆分版，先执行上表对应的微服务构建
+docker compose -f microservices/docker-compose.yml up -d --build
 ```
 
-`standalone` 是根 POM 的默认 profile。显式启用 `example` 或其他根 profile 时，如需同时构建单体模块，应使用 `-Pstandalone,example`。
+Compose 默认使用 `2.21.0-SNAPSHOT` 镜像标签，可通过 `JETLINKS_VERSION` 覆盖。启动前检查 [JWT 配置](#jwt-密钥与生产环境)。Compose 内以服务名连接中间件。本地直接运行 Java 时，先准备可访问的 PostgreSQL（含 TimescaleDB 扩展）、Redis、Elasticsearch，然后在两个终端分别启动网关和整合服务。
+
+```bash
+java -jar microservices/api-gateway-service/target/application.jar
+java -jar bootstrap/target/application.jar
+```
+
+整合版的 AI 检索需要 pgvector。新建 Compose 数据库时会自动运行 [init-vector.sql](bootstrap/init-vector.sql)。使用已有数据库或本地 PostgreSQL 时，先安装 pgvector，再由有权限的用户在业务库执行 `CREATE EXTENSION IF NOT EXISTS vector;`。
+
+网关监听 HTTP `8800`，集群种子端口为 `18800`。整合服务 `all-in-one-service` 监听 `8200`，经 `CLUSTER_SEEDS` 注册到网关。跨主机时设置各节点可互访的 `CLUSTER_EXTERNAL_HOST`、`CLUSTER_EXTERNAL_PORT`、`RPC_EXTERNAL_HOST` 和 `RPC_EXTERNAL_PORT`，全体节点使用同一独立的 `RPC_TOKEN`。拆分部署也先启动网关，再启动认证、文件、IoT、规则、通知等服务。整合版启动后可通过 `curl -f http://localhost:8800/system/config/front` 检查网关转发是否就绪。
+
+### 配置分层
+
+- `application.yml` 维护服务身份、端口、服务发现与业务开关。`application-default.yml` 提供开发参数。本地覆盖放在各服务的 `application-local.yml`，避免提交密钥。Compose 使用 `default,prod`，不会加载本地开发覆盖。
+- 整合服务本地激活 `default,dev,ai,local`，其中 [application-ai.yml](bootstrap/src/main/resources/application-ai.yml) 提供 AI 扩展配置。容器需要该配置时显式追加 `ai`。图片分析默认使用平台 `legacy` 客户端，服务地址由 `AI_SEARCH_BASE_URL` 提供。切换到百炼时，设置 `AI_SEARCH_IMAGE_ANALYSIS_PROVIDER=bailian` 并同时提供 `AI_SEARCH_BAILIAN_SCENE_SUMMARY_API_KEY` 与 `AI_SEARCH_BAILIAN_EMBEDDING_API_KEY`。
+- 整合服务与 IoT 服务通过 `spring.profiles.include` 加载[设备指标](shared-resources/device-metric/application-device-metric.yml)。切换到 `prod` 时仍保留指标定义。时序服务显式启用 TimescaleDB 并复用 Spring R2DBC 连接。整合服务和规则服务使用 PostgreSQL 定制查询计划，覆盖连接参数时保留所需选项。
+- 整合服务和认证服务支持 `SYSTEM_CONFIG_PATHS_SHARE_PATH` 配置分享地址。已有数据库配置优先。生产环境还应配置设备身份、资产签名、SSO 及实际使用的外部服务密钥。
+- [部署组合、资源边界和 SaaS 配置](docs/development-best-practices.md#部署组合)说明如何复用同一套业务模块。
+
+### 示例与可选组件
+
+```bash
+mvn -Pexample -pl modules/examples/mvc-service -am clean compile
+mvn -Pdemo -pl microservices/demo-service -am verify
+mvn -Pmicroservice -Delasticsearch.major=8 clean compile
+```
 
 独立应用示例由 `demo` profile 选择，聚合 `modules/examples/demo-manager/` 业务模块与 `microservices/demo-service/` 启动服务；测试前端位于 `runtime-ui/modules/jetlinks-demo-ui/`。示例通过现有应用中心、模板和应用菜单接入，操作步骤见 [新增应用本地接入 SaaS 测试环境操作指南](docs/新增应用本地接入SaaS测试环境操作指南.pdf)。
 
@@ -120,18 +147,16 @@ SaaS 项目需先在 cloud 端订阅包含示例菜单的服务并同步到 runt
 
 Elasticsearch 选择使用 `elasticsearch.major` 属性，缺省为 7.x，值为 `8` 时选择 8.x。这样启用 SaaS 或数据库 profile 时不会意外关闭默认存储依赖。若手动使用存储 profile，应显式排除另一项，例如 `-Pmicroservice,es8x,!es7x`，避免同时引入两个版本。
 
-`runtime-ui` 是当前项目的前端源码开发入口。现有 `bootstrap` 的 `ui` profile 和 `ui-service` 保留为 Maven 静态资源装配参考；这些资源独立发布，当前使用已发布的 `2.12.0-SNAPSHOT` 前端壳、数据源及可视化资源，其余模块为 `2.11.0-SNAPSHOT`，通过根 POM 的 `jetlinks.ui.*` 属性维护，不将其替换为尚未发布的 `2.20.0-SNAPSHOT`。
-
-`2.20` 的 OpenAI 智能体提供者使用 `ai-agent-openai`，旧坐标 `ai-openai` 不再使用。
+`runtime-ui` 是当前项目的前端源码开发入口。现有 `bootstrap` 的 `ui` profile 和 `ui-service` 保留为 Maven 静态资源装配参考；这些资源独立发布，当前使用已发布的 `2.12.0-SNAPSHOT` 前端壳、数据源及可视化资源，其余模块为 `2.11.0-SNAPSHOT`，通过根 POM 的 `jetlinks.ui.*` 属性维护。
 
 ### JWT 密钥与生产环境
 
 > [!WARNING]
-> **保留默认密钥只为兼容现有开发环境，不代表生产环境可使用。** 未配置或传入空值时，Compose 仍回退到原有默认密钥；启用 `prod` profile 也不会自动生成或更换密钥。生产部署必须显式覆盖下面两个参数。
+> **保留默认密钥只为兼容现有开发环境，不代表生产环境可使用。** 未配置时使用已公开的开发密钥，不要传入空值；启用 `prod` profile 也不会自动生成或更换密钥。生产部署必须显式覆盖下面两个参数。
 
 | 参数 | 含义与配置范围 |
 | --- | --- |
-| `JWT_PRIMARY_KEY` | 用于签发 JWT 的私钥，保持原有变量名；仅注入认证服务，使用 PKCS#8 DER 的单行 Base64 内容 |
+| `JWT_PRIMARY_KEY` | 用于签发 JWT 的私钥，保持原有变量名；仅注入整合服务或拆分版认证服务，使用 PKCS#8 DER 的单行 Base64 内容 |
 | `JWT_PUBLIC_KEY` | 用于校验 JWT 的配套公钥，使用 X.509/SPKI DER 的单行 Base64 内容；同步到所有 JWT 验签服务 |
 
 每个部署环境使用独立的 RSA 密钥对，生产密钥长度至少为 2048 bit。可在仓库外的受限目录执行以下命令：
@@ -145,7 +170,7 @@ openssl pkey -in jwt-private.pem -pubout -outform DER | openssl base64 -A > jwt-
 
 将两个 `.base64` 文件的完整内容分别作为对应参数的值，不传入文件路径或带 PEM 头尾的多行文本。真实私钥及包含私钥的环境文件不提交到仓库，通过部署环境或 Secret 管理。
 
-使用 [微服务 Compose](microservices/docker-compose.yml) 时，可在宿主机环境中设置这两个变量，或使用仓库外的受限环境文件，例如 `/secure/jetlinks/jwt.env`：
+使用 [整合版 Compose](bootstrap/docker-compose.yml) 或 [微服务 Compose](microservices/docker-compose.yml) 时，可在宿主机环境中设置这两个变量，或使用仓库外的受限环境文件，例如 `/secure/jetlinks/jwt.env`：
 
 ```dotenv
 # 将占位内容替换为上面生成的单行 Base64 值
@@ -153,21 +178,21 @@ JWT_PRIMARY_KEY=<私钥文件的完整内容>
 JWT_PUBLIC_KEY=<公钥文件的完整内容>
 ```
 
-在项目根目录通过 `docker compose --env-file /secure/jetlinks/jwt.env -f microservices/docker-compose.yml up -d` 加载。Compose 会将公钥同步到公共服务环境，将私钥仅注入认证服务；直接运行微服务时，在相应进程的环境中注入同名变量。宿主机环境中的同名变量优先于 `--env-file`，部署时应检查实际来源，避免沿用其他环境的密钥。
+在项目根目录通过 `docker compose --env-file /secure/jetlinks/jwt.env -f microservices/docker-compose.yml up -d` 加载。整合版将命令中的路径换为 `bootstrap/docker-compose.yml`。Compose 将公钥同步到公共服务环境，私钥只注入整合服务或拆分版认证服务；直接运行微服务时，在相应进程的环境中注入同名变量。宿主机环境中的同名变量优先于 `--env-file`，部署时应检查实际来源，避免沿用其他环境的密钥。
 
-密钥更换会影响已签发 JWT 的校验，应协调认证服务与全部验签服务切换，并安排用户重新登录。JWT 密钥与 SaaS agent 的 `access-key` 分别配置，不能互相替代。
+密钥更换会影响已签发 JWT 的校验，应协调签发服务与全部验签服务切换，并安排用户重新登录。JWT 密钥与 SaaS agent 的 `access-key` 分别配置，不能互相替代。
 
 ### SaaS 接入
 
-相关启动模块通过 `saas` profile 引入 SaaS/租户运行时依赖，缺省启用；使用 `-Dsaas.enabled=false` 或 `-P'!saas'` 关闭。该开关控制构建依赖，部署时仍需按目标平台配置服务发现、认证、数据库及 SaaS 运行环境。
+SaaS 默认关闭。原先依赖自动启用的部署需显式添加 `-Psaas` 或 `-Dsaas.enabled=true` 并重新构建镜像。省略开关或单独使用 `-Dsaas.enabled=false` 为普通构建。Maven 选择运行时依赖和资源，设置 Spring profile 无法为已有 JAR 补充依赖。
 
 | 启动模块 | SaaS/租户依赖 |
 | --- | --- |
-| `bootstrap` | 组合下列认证、设备、业务及租户运行时能力 |
+| `bootstrap` | 组合下列能力，另含 `saas-runtime-ai`、`tenant-ai-agent` |
 | `authentication-service` | `saas-runtime-auth`、`saas-runtime-agent`、`tenant-domain` |
-| `iot-service` | `saas-runtime-device`、`tenant-device` |
-| `file-service`、`mvc-service` | `saas-runtime-component` |
-| `notify-service` | `tenant-notify` |
+| `iot-service` | `saas-runtime-device`、`tenant-device`、`tenant-media` |
+| `file-service`、`mvc-service`、`demo-service` | `saas-runtime-component` |
+| `notify-service` | `tenant-component`、`tenant-notify` |
 | `rule-engine-service` | `tenant-rule-engine` |
 | `visualization-service` | `tenant-visualization` |
 
@@ -179,7 +204,7 @@ JWT_PUBLIC_KEY=<公钥文件的完整内容>
     <activation>
         <property>
             <name>saas.enabled</name>
-            <value>!false</value>
+            <value>true</value>
         </property>
     </activation>
     <dependencies>
@@ -192,9 +217,7 @@ JWT_PUBLIC_KEY=<公钥文件的完整内容>
 </profile>
 ```
 
-属性缺省激活可以与其他 profile 组合。不要仅使用 `activeByDefault` 实现 SaaS 默认启用，否则同一 POM 激活其他 profile 时可能将其关闭。关闭 SaaS 也不代表关闭应用的功能权限和资产数据权限。
-
-接入运营中心还需要在认证服务配置 `jetlinks.saas.agent.server-uri`、`access-id` 和 `access-key`；单体装配时配置在实际引入 agent 的启动进程中。配置示例、运行时凭据来源、RSocket/TCP 端口和接入验证见 [SaaS agent 接入](docs/development-best-practices.md#接入-saas-的-agent-配置)。
+标准启动模块通过 `src/saas/resources/jetlinks-saas.yml` 装配专属配置。只有整合服务或拆分版认证服务连接运营中心，需注入 `JETLINKS_SAAS_AGENT_SERVER_URI`、`JETLINKS_SAAS_AGENT_ACCESS_ID` 和 `JETLINKS_SAAS_AGENT_ACCESS_KEY`。配置示例、凭据来源与验收见 [SaaS agent 接入](docs/development-best-practices.md#接入-saas-的-agent-配置)。普通部署仍须执行功能权限和资产数据权限校验。
 
 ## 开发边界
 
@@ -251,18 +274,18 @@ public class BusinessRecordEntity extends ExtendableEntity<String> {
 
 ## 多租户与多种部署模式的最佳实践
 
-完整指南见 [二次开发与多租户最佳实践](docs/development-best-practices.md)。私有化可以使用多租户，单体也可以接入 SaaS；业务代码通过公共契约与独立租户适配模块兼容这些组合，不为每种部署模式分别实现一套业务。
+完整指南见 [二次开发与多租户最佳实践](docs/development-best-practices.md)。私有化可以使用多租户，整合版也可以接入 SaaS；业务代码通过公共契约与独立租户适配模块兼容这些组合，不为每种部署模式分别实现一套业务。
 
 | 场景 | 实践与文档入口 |
 | --- | --- |
 | 选择私有化、普通多租户或 SaaS 装配 | [部署组合与模块职责](docs/development-best-practices.md#部署组合)：区分业务、租户适配与运营中心，明确 Maven profile 的作用 |
 | 为标准对象扩展业务字段 | [关联表与查询边界](docs/development-best-practices.md#业务字段扩展)：自有表保存关联与业务字段，公开命令获取标准数据，QueryHelper 做本地查询和批量分页结果组合 |
-| 接入统一数据权限 | [业务模块统一数据权限手册](https://github.com/jetlinks-v2/jetlinks-components/blob/2.20/assets-component/docs/assets-permission-guide.md)：资产、关联资产、自定义接口、命令及私有化/租户范围兼容 |
-| 扩展自定义 metric、配额与能力 | [独立租户适配模块与指标接入](docs/development-best-practices.md#租户指标扩展)、[平台租户开发文档](https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.20/README.md)、[tenant-ai-agent 实例](https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.20/tenant-ai-agent/README.md) |
-| 认证服务接入 SaaS | [agent 配置、凭据来源与接入验收](docs/development-best-practices.md#接入-saas-的-agent-配置)：微服务在认证端配置，单体在实际装配进程配置 |
+| 接入统一数据权限 | [业务模块统一数据权限手册](https://github.com/jetlinks-v2/jetlinks-components/blob/2.21/assets-component/docs/assets-permission-guide.md)：资产、关联资产、自定义接口、命令及私有化/租户范围兼容 |
+| 扩展自定义 metric、配额与能力 | [独立租户适配模块与指标接入](docs/development-best-practices.md#租户指标扩展)、[平台租户开发文档](https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.21/README.md)、[tenant-ai-agent 实例](https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.21/tenant-ai-agent/README.md) |
+| 认证服务接入 SaaS | [agent 配置、凭据来源与接入验收](docs/development-best-practices.md#接入-saas-的-agent-配置)：微服务在认证端配置，整合版在实际装配进程配置 |
 | 微服务、后台任务及多副本 | [上下文与后台任务](docs/development-best-practices.md#上下文与后台任务)：统一身份传播、资源归属、共享限额与幂等计量 |
 | 租户开通、初始化和数据清理 | [租户数据生命周期](docs/development-best-practices.md#租户数据生命周期)：复用 TenantDataProvider / TenantDataManager，不跨服务直连数据库 |
-| 验证同一业务的多模式兼容性 | [兼容性验收](docs/development-best-practices.md#兼容性验收)：按实际改动覆盖私有化、租户隔离、单体/微服务、多副本及 SaaS 接入 |
+| 验证同一业务的多模式兼容性 | [兼容性验收](docs/development-best-practices.md#兼容性验收)：按实际改动覆盖私有化、租户隔离、整合版/微服务、多副本及 SaaS 接入 |
 
 ## AI 开发入口
 

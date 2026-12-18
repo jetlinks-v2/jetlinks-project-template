@@ -4,6 +4,8 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
         active: default,dev,local
     application:
@@ -76,6 +78,8 @@ hsweb:
             local-cache-type: guava
 jetlinks:
     server-id: ${spring.application.name}:${server.port} #集群节点ID,不同集群节点请设置不同的ID
+    bulletin:
+        enabled: true
     cluster:
         id: ${jetlinks.server-id}
         name: ${spring.application.name}
@@ -108,6 +112,14 @@ jetlinks:
         id: ${spring.application.name}
         name: ${spring.application.name}
         description: "统一的消息通知服务"
+notify:
+    subscriber:
+        ignored-subscriber-providers: # 忽略没啥意义的订阅提供商
+            - alarm-org
+            - alarm-collector
+            - alarm-product
+            - alarm-other
+        webhook-channel-enabled: true # 开启webhook通知
 rule:
     engine:
         server-id: ${jetlinks.server-id}
@@ -116,6 +128,7 @@ rule:
             enabled: true
             includes:
                 - notifier
+                - user-notification
 logging:
     level:
         org.jetlinks: info
@@ -171,6 +184,14 @@ micrometer:
                 step: 30s
         ignore:
             - jetlinks-metrics #忽略内部监控信息
+timescaledb:
+    enabled: true
+    shared-spring: true
+    schema: ${easyorm.default-schema}
+    time-series:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
 management:
     health:
         elasticsearch:

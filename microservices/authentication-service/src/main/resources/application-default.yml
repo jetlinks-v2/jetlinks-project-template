@@ -1,3 +1,7 @@
+spring:
+    config:
+        import: classpath:jwt-defaults.yml
+
 # 注意!!!,本地开发时,请创建application-local.yml文件进行配置,不要随意修改application-default.yml文件.
 
 #超级管理员初始密码
@@ -33,12 +37,3 @@ RPC_TOKEN: J@t1iNksR9~ # 集群连接通信密钥
 
 # 集群种子节点地址,多个地址用逗号分隔,通常为api-gateway-service的{CLUSTER_EXTERNAL_HOST:CLUSTER_EXTERNAL_PORT}
 CLUSTER_SEEDS: 127.0.0.1:18800
-
-# jwt相关配置
-
-# 【生产环境必须更换】公开的开发默认私钥仅用于兼容；通过 JWT_PRIMARY_KEY 覆盖，仅认证服务持有，详见根 README。
-JWT_PRIMARY_KEY: MIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEAi2vTFvhiPHPxUMt9BjzeUr55+jXuWGPKMVGRvGA0OP+bQdjaYeukYJvvNL3WQB/iUflUUoeb2EfWCkDT3WfpbQIDAQABAkALW8JB+zcsBaYbSivqKvtR2M+T+uDRtdxUuEVPO4DSdwfcLvQOO6jEpibM4WKUqrcshxAAPNy/dGC0hheHEi9hAiEApOzOhfKgcloq8ZaYsVqa3wlg2WYLVNM86+Ermdbc4zcCIQDYaZSPVXRJQVWDuYYP0QNBiUZUrR2GVU9WXOxzKUoyewIgbFsxbQv1omvfXw6kj5GJwxP0T6EdvMN0eT1dWhuy0I0CIQDVnZII0b8ROC5i8dQE9LmUDR6hIqhMGxVPGDZFjnIw1QIgSyHvCqseko4e4LboUUhWIN4iVlvgm4vyKEgrsD4ucdw=
-
-# 【生产环境必须更换】公开的开发默认公钥仅用于兼容；通过 JWT_PUBLIC_KEY 覆盖，须与认证私钥配套并同步所有验签服务。
-JWT_PUBLIC_KEY: MFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAItr0xb4Yjxz8VDLfQY83lK+efo17lhjyjFRkbxgNDj/m0HY2mHrpGCb7zS91kAf4lH5VFKHm9hH1gpA091n6W0CAwEAAQ==
-

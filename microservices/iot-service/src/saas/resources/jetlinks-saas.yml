@@ -1,0 +1,19 @@
+jetlinks:
+    tenant:
+        api.limit.enabled: ${TENANT_API_LIMIT_ENABLED:true}
+    device-template:
+        marketplace:
+            enabled: true
+    cluster:
+        config-storage-namespace: iot,rule,auth,tenant
+    protocol:
+        marketplace:
+            enabled: true
+    things:
+        data:
+            include-strategies: [ "none", "tenant_store" ]
+micrometer:
+    time-series:
+        metrics:
+            "[tenant_usage_metrics]":
+                step: 5s

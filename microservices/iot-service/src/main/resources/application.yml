@@ -4,7 +4,10 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
+        include: device-metric
         active: default,dev,local
     application:
         name: iot-service
@@ -49,25 +52,6 @@ spring:
 easyorm:
     default-schema: ${DB_SCHEMA:public} # 数据库默认的schema
     dialect: postgres #数据库方言
-elasticsearch:
-    index:
-        default-strategy: time-by-month #默认es的索引按月进行分表
-        settings:
-            number-of-shards: 1 # es 分片数量，通常对应es集群节点数量
-            number-of-replicas: 0 # 副本数量
-#      options:
-#        lifecycle.name: lifecycle_name # 在kibana中配置的生命周期
-tdengine:
-    enabled: true #开启tdengine
-    database: ${TD_DATABASE:jetlinks} #tdengine数据库名称
-    connector: restful # 2.0移除jdbc支持仅保留restful
-    restful:
-        endpoints: ${TD_ENDPOINTS:http://127.0.0.1:6041/}
-        username: ${TD_USERNAME:root}
-        password: ${TD_PASSWORD:taosdata}
-        max-in-memory-size: 100MB
-        socket-timeout: 5S
-        connection-timeout: 10S
 device:
     session:
         report:
@@ -112,7 +96,7 @@ jetlinks:
                 - /device/**
                 - /org/*/device/**
                 - /user/*/device/**
-        config-storage-namespace: iot,rule
+        config-storage-namespace: iot,rule,auth
     microservice:
         discovery:
             enabled: true # 开启平台内置的服务发现,需要设置jetlinks.cluster.seeds为网关服务以加入集群.
@@ -134,7 +118,30 @@ jetlinks:
     #      log:
     #        excludes: # 这些日志不存储
     #          - REPORT_PROPERTY
+        principal:
+            enabled: true
+        asset:
+            enabled: true
+        transparent-codec:
+            enabled: true # 透明传输编解码器总开关
+            modbus:
+                enabled: true # Modbus透明传输编解码器
+            jsr223:
+                enabled: false # 脚本(JSR223)透明传输编解码器
+        summary:
+            enabled: true
+    edge:
+        gateway:
+            principal-enabled: true # 开启使用身份方式接入边缘网关
+    event-subscription:
+        enabled: true # 来源宿主执行结构化事件订阅，复用统一权限与生命周期管理
     things:
+        metric:
+            enabled: true # 在设备数据来源宿主执行指标
+            management:
+                enabled: false
+            schedule-emit:
+                enabled: true # 执行模板声明的周期计算
         metadata:
             preprocessor:
                 enabled: true # 开启物模型预处理
@@ -187,6 +194,8 @@ logging:
         "org.hswebframework.web.starter.i18n": warn
         "org.jetlinks.pro.tracing.LocalTracingService": warn
         "org.jetlinks.pro.things.data.LocalFileThingsDataManager": warn
+        "io.vertx.core.net.impl.ConnectionBase": off
+        "org.jetlinks.pro.network.monitor": error
         "io.rsocket": warn
         "io.scalecube": warn
         root: info
@@ -246,6 +255,10 @@ zlmedia:
           "rtc.preferredCodecA": "PCMA,PCMU,opus,mpeg4-generic"
           # 延迟推送无人观看通知
           "general.streamNoneReaderDelayMS": 1000
+          "ffmpeg.snap": "%s -rtsp_transport tcp -i %s -y -f mjpeg -frames:v 1 -an %s"
+          "http.maxReqSize": 40960000
+          # HTTP 连接空闲超时，单位秒
+          "http.keepAliveSecond": 60
     # 以下配置建议使用内嵌流媒体时开启
     play:
         # 开启视频播放权限校验
@@ -265,11 +278,44 @@ zlmedia:
         # 关闭zlmedia溯源集群,由平台来处理
         enabled: false
 
+timescaledb:
+    enabled: true
+    shared-spring: true
+    r2dbc:
+        url: r2dbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_DATABASE:jetlinks}
+        username: ${DB_USERNAME:postgres}
+        password: ${DB_PASSWORD:jetlinks}
+    schema: ${easyorm.default-schema}
+    time-series: # 时序数据(监控、统计)
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
+        retention-policies:
+            - table: "device_metrics"
+              interval: "30d"
+            - table: "device_gateway_monitor"
+              interval: "30d"
+            - table: "device_session_metric"
+              interval: "30d"
+            - table: "net_monitor"
+              interval: "30d"
+            - table: "tenant_usage_metrics"
+              interval: "31d"
+            - table: "rule_engine_execute_event"
+              interval: "15d"
+            - table: "rule_engine_execute_log"
+              interval: "15d"
+            - table: "system_monitor"
+              interval: "30d"
+    things-data:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_THING_CHUNK:1d}
+        # 可按部署设置 timescaledb.things-data.retention-policy，例如 30d
 messaging:
     mqtt:
         enabled: true
-        port: 11883
-        host: 0.0.0.0
+        port: ${MESSAGING_MQTT_PORT:11883}
+        host: ${MESSAGING_MQTT_HOST:0.0.0.0}
 management:
     health:
         elasticsearch:
@@ -283,10 +329,7 @@ management:
             export:
                 enabled: false
 network:
-    resources:
-        - 1883-1890
-        - 8800-8810
-        - 5060-5061
+    resources: ${NETWORK_RESOURCES:1883-1890,8800-8810,5060-5061}
 trace:
     enabled: true
     otlp:
@@ -298,14 +341,18 @@ trace:
         max-store-size: 1000000
         error-only: false
     ignore-spans:
-        #    - "/device/*/upstream"
-        #    - "/device/*/decode"
+        - "/device/*/upstream"
+        - "/device/*/decode"
+        - "/device/*/downstream"
         - "/java/TimeSeriesMessageWriterConnector/writeDeviceMessageToTs"
         - "/java/DeviceStatusMeasurementProvider/incrementOnline"
         - "/java/DeviceMessageMeasurementProvider/incrementMessage"
         - "/java/DeviceGeoDataWriter/handleDeviceGeoProperty"
         - "/java/DefaultDeviceDataManager/upgradeDeviceFirstPropertyTime"
-
+file:
+    manager:
+        upload-filter:
+            enabled: false
 # 限制边缘端可访问的命令
 agent:
     command:
@@ -314,7 +361,10 @@ agent:
             includes:
                 "[fileService]": ["*"]
                 "[netProxyService]": ["*"]
+                "[aiService:taskOperation]": [ "UpdateAiTaskOperation" ]
+                "[aiService:modelManager]": [ "PrepareAiModelDeploy" ]
                 "[mediaService:channel]": [ "QueryPager","QueryList","QueryById","Count" ]
+                "[mediaService:videoArchive]": [ "CreateVideoArchive","QueryPager","QueryList","QueryById","Count","UpdateVideoArchiveState","UpdateVideoArchiveRetention","BulkSetVideoArchiveRetention","BulkDeleteVideoArchive","CancelVideoArchive","LinkVideoArchiveToCase","QueryVideoArchiveQuota","ListExpiringVideoArchive" ]
                 "[pluginService:driver]": [ "QueryPager","QueryList","QueryById","Count" ]
                 "[deviceService:device]": [ "QueryPager","QueryList","QueryById","Count" ]
                 "[deviceService:product]": [ "QueryPager","QueryList","QueryById","Count" ]

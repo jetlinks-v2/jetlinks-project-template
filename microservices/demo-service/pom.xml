@@ -40,7 +40,7 @@
             <activation>
                 <property>
                     <name>saas.enabled</name>
-                    <value>!false</value>
+                    <value>true</value>
                 </property>
             </activation>
             <dependencies>

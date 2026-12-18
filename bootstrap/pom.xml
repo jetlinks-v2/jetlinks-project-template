@@ -12,30 +12,36 @@
     </parent>
 
     <name>JetLinks Bootstrap</name>
-    <description>单体方式运行JetLinks</description>
+    <description>由独立网关访问的 JetLinks 整合服务</description>
 
     <artifactId>bootstrap</artifactId>
 
     <profiles>
-        <!-- 属性激活避免切换数据库或存储 profile 时意外关闭 SaaS；-Dsaas.enabled=false 可关闭。 -->
         <profile>
             <id>saas</id>
             <activation>
                 <property>
                     <name>saas.enabled</name>
-                    <value>!false</value>
+                    <value>true</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>saas-runtime-component</artifactId>
+                    <artifactId>saas-runtime-auth</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
 
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>saas-runtime-auth</artifactId>
+                    <artifactId>tenant-domain</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
 
@@ -53,13 +59,25 @@
 
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>tenant-domain</artifactId>
+                    <artifactId>saas-runtime-component</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tenant-media</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
 
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
                     <artifactId>tenant-device</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tenant-component</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
 
@@ -78,6 +96,18 @@
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
                     <artifactId>tenant-visualization</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>saas-runtime-ai</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tenant-ai-agent</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
             </dependencies>
@@ -242,15 +272,6 @@
                 </dependency>
             </dependencies>
         </profile>
-        <profile>
-            <id>timescaledb</id>
-            <dependencies>
-                <dependency>
-                    <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>timescaledb-component</artifactId>
-                </dependency>
-            </dependencies>
-        </profile>
 
         <profile>
             <id>ui</id>
@@ -305,42 +326,44 @@
             </dependencies>
         </profile>
 
-        <!-- 云边协同 云端管理模块  (选配) -->
         <profile>
-            <id>edge</id>
+            <id>influxdb</id>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>edge-master</artifactId>
+                    <artifactId>influxdb-component</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+        <profile>
+            <id>tdengine</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tdengine-component</artifactId>
                     <version>${jetlinks.pro.version}</version>
                 </dependency>
             </dependencies>
         </profile>
-
-        <!-- 云边协同 云端视频模块  (选配) -->
         <profile>
-            <id>edge-media</id>
+            <id>clickhouse</id>
             <dependencies>
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>edge-media-master</artifactId>
-                    <version>${jetlinks.pro.version}</version>
+                    <artifactId>clickhouse-component</artifactId>
                 </dependency>
             </dependencies>
         </profile>
-
-        <!-- 云端录像模块 (选配) -->
         <profile>
-            <id>media-recorder</id>
+            <id>osx-aarch_64</id>
             <dependencies>
                 <dependency>
-                    <groupId>org.jetlinks.pro</groupId>
-                    <artifactId>media-recorder</artifactId>
-                    <version>${jetlinks.pro.version}</version>
+                    <groupId>org.jetlinks</groupId>
+                    <artifactId>zlmedia4j-native</artifactId>
+                    <classifier>osx-aarch_64</classifier>
                 </dependency>
             </dependencies>
         </profile>
-
     </profiles>
 
     <build>
@@ -349,6 +372,12 @@
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>true</filtering>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../shared-resources/authentication</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../shared-resources/device-metric</directory>
             </resource>
         </resources>
         <plugins>
@@ -369,7 +398,7 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <mainClass>org.jetlinks.pro.standalone.JetLinksApplication</mainClass>
+                    <mainClass>org.jetlinks.pro.Application</mainClass>
                     <layout>ZIP</layout>
                     <layers>
                         <enabled>true</enabled>
@@ -402,6 +431,35 @@
     </build>
 
     <dependencies>
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-space</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-rule</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-notify</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
@@ -410,59 +468,39 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>datasource-manager</artifactId>
+            <artifactId>microservice-dependencies</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>kafka-component</artifactId>
+            <artifactId>microservice-autoconfigure</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>rabbitmq-component</artifactId>
+            <artifactId>configure-component</artifactId>
             <version>${jetlinks.pro.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-pool2</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>io.projectreactor</groupId>
-            <artifactId>reactor-tools</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.hswebframework.web</groupId>
+                    <artifactId>hsweb-commons-crud</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.hswebframework.web</groupId>
+                    <artifactId>hsweb-starter</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.springframework.data</groupId>
+                    <artifactId>spring-data-redis</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>dashboard-component</artifactId>
-            <version>${jetlinks.pro.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.jetlinks.pro</groupId>
-            <artifactId>gateway-component</artifactId>
-            <version>${jetlinks.pro.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.jetlinks.pro</groupId>
-            <artifactId>protocol-component</artifactId>
-            <version>${jetlinks.pro.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.jetlinks.pro</groupId>
-            <artifactId>rule-engine-manager</artifactId>
-            <version>${jetlinks.pro.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.jetlinks.pro</groupId>
-            <artifactId>logging-manager</artifactId>
+            <artifactId>api-component</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
@@ -474,7 +512,72 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>network-manager</artifactId>
+            <artifactId>dashboard-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>logging-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>logging-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>gateway-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>rule-engine-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-client</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>io-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>edge-master</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-recorder</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>media-gb28181</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>edge-media-master</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
@@ -486,8 +589,67 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
+            <artifactId>network-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>protocol-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>rabbitmq-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>kafka-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
             <artifactId>geo-component</artifactId>
             <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>application-component</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>datasource-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>timescaledb-component</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>starrocks-component</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>device-asset-access</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>jetlinks-edge-ui-resource</artifactId>
+            <version>${jetlinks.pro.version}</version>
+            <classifier>default</classifier>
         </dependency>
 
         <dependency>
@@ -515,111 +677,45 @@
         </dependency>
 
         <dependency>
-            <groupId>org.jetlinks</groupId>
-            <artifactId>jetlinks-supports</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-redis</artifactId>
-        </dependency>
-
-        <!--        <dependency>-->
-        <!--            <groupId>org.springframework.boot</groupId>-->
-        <!--            <artifactId>spring-boot-starter-actuator</artifactId>-->
-        <!--        </dependency>-->
-
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-core</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-data-r2dbc</artifactId>
-        </dependency>
-
-
-        <dependency>
-            <groupId>io.asyncer</groupId>
-            <artifactId>r2dbc-mysql</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>r2dbc-postgresql</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>io.projectreactor.netty</groupId>
-            <artifactId>reactor-netty</artifactId>
-            <scope>compile</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>io.r2dbc</groupId>
-            <artifactId>r2dbc-h2</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hswebframework.web</groupId>
-            <artifactId>hsweb-authorization-basic</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-webflux</artifactId>
-        </dependency>
-
-        <!--        <dependency>-->
-        <!--            <groupId>org.elasticsearch.client</groupId>-->
-        <!--            <artifactId>elasticsearch-rest-high-level-client</artifactId>-->
-        <!--        </dependency>-->
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hswebframework.web</groupId>
-            <artifactId>hsweb-starter</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hswebframework.web</groupId>
-            <artifactId>hsweb-system-file</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hswebframework.web</groupId>
-            <artifactId>hsweb-system-dictionary</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.hswebframework.web</groupId>
-            <artifactId>hsweb-access-logging-aop</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>de.ruedigermoeller</groupId>
-            <artifactId>fst</artifactId>
-        </dependency>
-
-        <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>influxdb-component</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.jetlinks.pro</groupId>
-            <artifactId>tdengine-component</artifactId>
+            <artifactId>notify-slack</artifactId>
             <version>${jetlinks.pro.version}</version>
         </dependency>
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>clickhouse-component</artifactId>
+            <artifactId>notify-telegram</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-teams</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-whatsapp</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-rule-engine</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>space-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>space-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
         </dependency>
 
         <dependency>
@@ -636,8 +732,69 @@
 
         <dependency>
             <groupId>org.jetlinks.pro</groupId>
-            <artifactId>media-manager</artifactId>
+            <artifactId>ai-agent-manager</artifactId>
             <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-agent-jaip</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-agent-cv</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-edge-master</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-cv</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>knowledge-rag</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-r2dbc</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-redis</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-indexer</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
         </dependency>
 
         <dependency>
@@ -651,8 +808,92 @@
             <version>4.5.0</version>
         </dependency>
 
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
 
+        <dependency>
+            <groupId>org.synchronoss.cloud</groupId>
+            <artifactId>nio-multipart-parser</artifactId>
+            <version>1.1.0</version>
+        </dependency>
 
+        <dependency>
+            <groupId>org.hswebframework.web</groupId>
+            <artifactId>hsweb-authorization-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.hswebframework.web</groupId>
+            <artifactId>hsweb-authorization-basic</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.hswebframework.web</groupId>
+            <artifactId>hsweb-system-file</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.hswebframework.web</groupId>
+            <artifactId>hsweb-system-dictionary</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks</groupId>
+            <artifactId>jetlinks-core</artifactId>
+            <scope>compile</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks</groupId>
+            <artifactId>zlmedia4j-native</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks</groupId>
+            <artifactId>zlmedia4j-native</artifactId>
+            <classifier>linux-x86_64</classifier>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-agent-general</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-device</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ai-llm</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>rule-engine-manager</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>io.asyncer</groupId>
+            <artifactId>r2dbc-mysql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>r2dbc-postgresql</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>io.r2dbc</groupId>
+            <artifactId>r2dbc-h2</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

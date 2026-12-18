@@ -1,6 +1,21 @@
 [
   {
+    "path": "/relation/objects/catalog/**",
+    "authorize": true,
+    "order": -999
+  },
+  {
+    "path": "/ontology/**",
+    "authorize": true,
+    "order": -1
+  },
+  {
     "path": "/messaging/**",
+    "authorize": true,
+    "order": -1
+  },
+  {
+    "path": "/ui/edge/**",
     "authorize": true,
     "order": -1
   },
@@ -11,6 +26,11 @@
   },
   {
     "path": "/system/monitor/**",
+    "authorize": true,
+    "order": -1
+  },
+  {
+    "path": "/space/**",
     "authorize": true,
     "order": -1
   },

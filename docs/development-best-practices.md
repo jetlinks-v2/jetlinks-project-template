@@ -1,14 +1,14 @@
 # 二次开发与多租户最佳实践
 
-本文约定应用业务、租户适配和 SaaS 接入的职责，供同一份业务代码在私有化、多租户、平台单体和微服务环境中复用。模块名 `my-business-*` 为应用自定义名称示意；平台 API 和依赖以配套的 `2.20` 制品为准。
+本文约定应用业务、租户适配和 SaaS 接入的职责，供同一份业务代码在私有化、多租户、平台整合版和微服务环境中复用。模块名 `my-business-*` 为应用自定义名称示意；平台 API 和依赖以配套的 `2.21` 制品为准。
 
 ## 部署组合
 
-先选择身份、隔离与运营模式，再选择部署形态。私有化描述部署归属，不等于单租户；单体描述进程装配，不等于关闭数据权限。私有化环境也可以运行多租户，专有云运行时也可以接入 SaaS 运营中心。
+先选择身份、隔离与运营模式，再选择部署形态。私有化描述部署归属，不等于单租户；整合版与拆分版都保留功能权限和资产数据权限。私有化环境也可以运行多租户，专有云运行时也可以接入 SaaS 运营中心。
 
 | 业务模式 | 业务与租户装配 | SaaS 接入 |
 | --- | --- | --- |
-| 不接入运营中心的普通私有化 | 业务模块、统一认证及 `assets-component`；无需租户能力时不引入业务租户适配模块 | 关闭本模板的 SaaS profile，保留功能权限与资产权限 |
+| 不接入运营中心的普通私有化 | 业务模块、统一认证及 `assets-component`；无需租户能力时不引入业务租户适配模块 | 默认构建，保留功能权限与资产权限 |
 | 不接入运营中心的普通多租户 | 业务模块和独立的业务租户适配模块，后者引入 `tenant-component`；认证端按需装配 `tenant-authentication` 等能力 | 不需要 `saas-runtime-agent`；租户管理、初始化与限额仍需按平台方式装配 |
 | 接入运营中心的 SaaS 运行时 | 复用业务和租户适配模块，按服务职责增加 `saas-runtime-component` 等运行时能力 | 认证端装配 `saas-runtime-auth`、`saas-runtime-agent` 并配置 agent；运营控制端单独部署 |
 
@@ -16,10 +16,31 @@
 
 | 平台部署形态 | 应用边界和装配方式 |
 | --- | --- |
-| 平台单体 | 二开应用仍默认作为独立业务服务，通过公开命令访问平台；同进程装配时也保持公共契约，不借机依赖标准模块实体或内部 Service |
+| 平台整合版 | 独立网关与整合服务分别部署。二开应用仍默认作为独立业务服务，通过公开命令访问平台；同进程装配时也保持公共契约，不借机依赖标准模块实体或内部 Service |
 | 平台微服务或多副本 | 在业务所属服务装配业务和租户适配模块；跨服务使用命令、事件及平台上下文传播，不共享数据库作为调用协议 |
 
-本模板的 `standalone` / `microservice` Maven profile 选择平台启动参考，`saas.enabled` 控制 SaaS 构建依赖；它们不是运行时租户识别开关，也不表示单租户或多租户。关闭 SaaS 不会自动装配普通多租户所需模块。前端的独立模式脚本同样不能替代后端的部署与权限配置。
+### 构建和运行配置
+
+| 形态 | 默认构建 | SaaS 构建 | 认证与 agent 所在进程 |
+| --- | --- | --- | --- |
+| 整合版 | `mvn clean package` | `mvn -Psaas clean package` | [bootstrap](../bootstrap/pom.xml) 中的 `all-in-one-service` |
+| 拆分版 | `mvn -Pmicroservice clean package` | `mvn -Pmicroservice,saas clean package` | [authentication-service](../microservices/authentication-service/pom.xml) |
+
+根 [pom.xml](../pom.xml) 的 `standalone` 默认聚合网关和整合服务。`microservice` 改为聚合网关与各拆分服务。两者都由 [api-gateway-service](../microservices/api-gateway-service/src/main/resources/application.yml) 在 `8800` 对外提供访问入口，默认集群种子为 `127.0.0.1:18800`。整合版监听 `8200` 并向网关注册，不能同时在同一集群注册拆分版 IoT、认证、规则等核心服务。
+
+启动模块通过 Maven `saas` profile 选择依赖和 `src/saas/resources`。普通包不含 `jetlinks-saas.yml`，也不装配 SaaS 运行时。知识库传递使用的 `tenant-core` 提供公共契约，不会启用 agent。要接入普通多租户，仍需按业务安装租户适配模块。前端运行模式、环境变量和 Spring profile 不能替代 Maven 装配。
+
+- [整合版配置](../bootstrap/src/main/resources/application.yml)和 [IoT 配置](../microservices/iot-service/src/main/resources/application.yml)通过 `spring.profiles.include` 保留 [device-metric](../shared-resources/device-metric/application-device-metric.yml)，本地与容器都加载同一套指标定义。TimescaleDB 与 StarRocks 的指标聚合实现只能选择一个。
+- [整合版 Compose](../bootstrap/docker-compose.yml) 和 [拆分版 Compose](../microservices/docker-compose.yml) 设置 `default,prod`。本地调试优先在 `application-local.yml` 覆盖参数。共享的开发签发密钥仅供本地使用，生产环境按 [JWT 说明](../README.md#jwt-密钥与生产环境) 配置独立密钥对。
+- 整合服务与规则服务通过 R2DBC 配置 `plan_cache_mode=force_custom_plan` 和 `preparedStatementCacheQueries=100`。自定义数据库连接选项时保留其他所需参数，重建连接池后生效。
+
+### 2.21 验证边界
+
+整合版和拆分版均已验证普通构建和 SaaS 构建，核对了打包依赖、配置加载、设备指标、签发密钥与 agent 所在进程。SaaS 构建还覆盖了拆分版 Elasticsearch 8 配置及 MVC、独立应用示例。未连接真实运营中心，跨租户授权、菜单同步和限额验收仍须按下文执行。
+
+普通整合版已用独立网关、Redis、TimescaleDB 和 Elasticsearch 7.17.28 从空库启动，验证了前端配置、验证码和设备接口鉴权。整合服务首次建库会初始化 AI 检索表，已有库需自行启用 pgvector。拆分版完整集群和外部 AI 服务未联调。
+
+本体快照需与关系组件配套。旧的 `ontology-manager` 直接注册业务类型归属条件，与新路由冲突时会导致空间仓库初始化失败。上述验证使用云端 2.21 锁定的 `jetlinks-ontology` 源码 `bbfe2f8` 在本地构建，私服快照的可用性取决于部署方仓库。
 
 ## 业务字段扩展
 
@@ -97,7 +118,7 @@ modules/my-business/
 - **一处业务事实只记账一次。** 明确网关、业务服务、事件消费者中谁是计量所有者；重试、重复事件和请求取消要有对应处理。实体配额不要同时走通用表级统计和自定义事件扣减。
 - **关联实体按真实归属统计。** 没有独立租户字段的子实体，通过关联主资产解析租户并批量分组；后台补偿、导入、删除与配额重建也遵守同一口径，不能一律使用处理线程的当前租户。
 - **失败、回滚与并发不是同一问题。** 明确失败操作是否退还额度，数据库事务与外部调用是否一致。数据库统计、Redis 原子扣减和异步记账按平台已有实现选择，不用“先查余量、再执行业务”替代原子控制。
-- **多副本共享限额。** 平台通用实现使用 Redis 等共享能力；内存限制器只适合明确的单实例或测试环境，不能作为集群全局限额。无需为单体与微服务各实现一套计量逻辑。
+- **多副本共享限额。** 平台通用实现使用 Redis 等共享能力；内存限制器只适合明确的单实例或测试环境，不能作为集群全局限额。无需为整合版与微服务各实现一套计量逻辑。
 - **模式回退与异常分开。** 私有化未装配适配模块应沿业务默认路径执行；要求租户归属的请求必须在可信入口验证租户选择、成员关系及启用状态。指标未开通、无限制、额度耗尽和服务调用失败要明确区分，不把认证或网络异常吞成无限额。
 
 完整扩展方式见 [租户模块开发文档][tenant-guide] 的“自定义配额指标”“扩展点”和“完整示例”。[tenant-ai-agent 实例][tenant-ai-guide] 展示了中性业务 SPI 与租户成本、并发、会话配额分离的做法；指标定义和限制器放在租户适配模块，通用计费统计留在业务模块。
@@ -106,15 +127,15 @@ modules/my-business/
 
 ### 配置位置与参数
 
-微服务部署时，在 [认证服务](../microservices/authentication-service/pom.xml) 装配 `saas-runtime-auth`、`saas-runtime-agent`，并在该服务的部署配置或 `application-local.yml` 中提供：
+启用 Maven `saas` 后，[整合服务配置](../bootstrap/src/saas/resources/jetlinks-saas.yml)或[拆分版认证配置](../microservices/authentication-service/src/saas/resources/jetlinks-saas.yml)读取以下参数。通过部署环境或 Secret 注入凭据。
 
 ```yaml
 jetlinks:
   saas:
     agent:
-      server-uri: ${SAAS_AGENT_SERVER_URI}
-      access-id: ${SAAS_AGENT_ACCESS_ID}
-      access-key: ${SAAS_AGENT_ACCESS_KEY}
+      server-uri: ${JETLINKS_SAAS_AGENT_SERVER_URI}
+      access-id: ${JETLINKS_SAAS_AGENT_ACCESS_ID}
+      access-key: ${JETLINKS_SAAS_AGENT_ACCESS_KEY}
 ```
 
 | 参数 | 来源与含义 |
@@ -123,7 +144,7 @@ jetlinks:
 | `access-id` | 运营中心注册的**服务运行时记录 ID**，对应 `SaasServiceRuntimeEntity.id`；不是项目 ID、租户 ID、运行时 `code` 或 Spring 应用名 |
 | `access-key` | 同一服务运行时记录的 `configuration.accessKey`，必须与运营中心一致；由部署环境或 Secret 注入 |
 
-单体装配时，将相同配置放在实际引入 agent 的启动进程中，本模板对应 [bootstrap](../bootstrap/pom.xml)。同一逻辑运行时的认证服务副本使用配套的运行时记录和凭据；不要给每个业务微服务复制一套 agent 连接。业务服务仍通过公开命令和平台服务发现访问已发布能力。
+同一逻辑运行时的认证服务副本使用配套的运行时记录和凭据；不要给每个业务微服务复制一套 agent 连接。业务服务仍通过公开命令和平台服务发现访问已发布能力。
 
 agent 的属性前缀与字段以 [SaasAgentConfiguration][agent-configuration] 和 [RSocketSassAgentProperties][agent-properties] 为准。当前实现的连接通道是 RSocket/TCP，不把浏览器 API 网关的 HTTP 地址、路径或端口当作该通道。配置中不提交真实凭据。
 
@@ -131,13 +152,13 @@ agent 的属性前缀与字段以 [SaasAgentConfiguration][agent-configuration] 
 
 1. 在运营中心创建或配置服务运行时；当前远程连接实现的 Provider ID 为 `default`。配置该运行时的 `accessKey`，记录生成的运行时 ID，并使运营中心加载该记录。
 2. 确认运营中心装配 `saas-runtime-master`，`jetlinks.saas.server` 的服务端配置有效。默认监听端口为 `19101`；认证服务所在网络必须能访问实际对外映射的 TCP 端口。
-3. 在认证服务注入上述三个 agent 参数，启用 SaaS 依赖后启动。认证、业务服务和运营中心按平台配置各自的服务发现与命令路由；agent 通道不代替业务微服务间的发现机制。
+3. 在整合服务或拆分版认证服务注入上述三个 agent 参数，启动已启用 SaaS 的产物。认证、业务服务和运营中心按平台配置各自的服务发现与命令路由；agent 通道不代替业务微服务间的发现机制。
 4. 从运营中心读取一次运行时已公开的服务、菜单或资源指标，验证双向命令链路，而不只检查进程存活、启动日志或 TCP 端口连通。
 5. 开通一个测试项目或同步一组权限和限额，验证用户登录、菜单权限、租户数据范围和指标限制均在正确运行时生效。随后使用受限租户账号验证跨租户访问被拒绝，不能把 agent 连接成功视为业务授权成功。
 
 运行时 ID 的来源见 [DefaultServiceRuntimeManager][runtime-manager]；凭据校验与服务端端口见 [RSocketSaasMasterProvider][agent-server]，服务端开关绑定见 [SaasMasterConfiguration][master-configuration]。排查时按“TCP 可达 → 运行时记录已加载 → ID/Key 匹配 → 命令和权限 → 项目配置同步”顺序定位；签名校验还要求双方时钟正常。
 
-不接入运营中心时，通过本模板的 `-Dsaas.enabled=false` 等装配方式关闭 SaaS 依赖；如果仍需普通多租户，应显式保留相应 `tenant-*` 模块。当前 agent 属性类没有 `enabled` 字段，不虚构 `jetlinks.saas.agent.enabled=false` 开关，也不以空凭据报错冒充关闭接入。
+不接入运营中心时，省略 `-Psaas` 并清理重建，或单独设置 `-Dsaas.enabled=false`。如果仍需普通多租户，应显式保留相应 `tenant-*` 模块。当前 agent 属性类没有 `enabled` 字段，不虚构 `jetlinks.saas.agent.enabled=false` 开关，也不以空凭据报错冒充关闭接入。
 
 ## 上下文与后台任务
 
@@ -164,20 +185,20 @@ Provider ID 应跨服务全局唯一，同一逻辑 Provider 的副本使用同�
 | --- | --- |
 | 无租户的私有化 | 不装配业务租户适配或 SaaS agent 仍可启动；业务、通用统计和资产权限正常，业务实体不依赖必填租户字段 |
 | 普通多租户 | A/B 租户覆盖列表、详情、导出、修改、批量与关联操作；越权拒绝，缺失/冲突/禁用的租户上下文按入口契约处理 |
-| 单体与微服务 | 相同业务接口、公开命令和错误语义；微服务不跨库联表、不远程逐行补字段，分页总数与筛选排序一致 |
+| 整合版与微服务 | 相同业务接口、公开命令和错误语义；微服务不跨库联表、不远程逐行补字段，分页总数与筛选排序一致 |
 | 多副本与异步任务 | 共享限额、一次计量、幂等与任务取消；后台初始化/清理不串租户，不丢失身份及范围 |
 | SaaS 接入 | 认证端 agent 调用链、菜单和指标发现、项目授权与限额同步；凭据错误、运营中心不可达和额度耗尽不会被当作无限制 |
 
 按改动风险选择已有单元、契约或集成验证，不为每个场景复制一套实现。环境与组件版本必须配套，不能用本机未发布源码代替可获取的平台依赖。
 
 [query-guide]: https://github.com/jetlinks/jetlinks-develop-skills/blob/master/jetlinks-crud/references/query-dsl-rules.md
-[assets-guide]: https://github.com/jetlinks-v2/jetlinks-components/blob/2.20/assets-component/docs/assets-permission-guide.md
-[tenant-guide]: https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.20/README.md
-[tenant-ai-guide]: https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.20/tenant-ai-agent/README.md
-[agent-configuration]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.20/saas-runtime/saas-runtime-agent/src/main/java/org/jetlinks/pro/saas/agent/SaasAgentConfiguration.java
-[agent-properties]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.20/saas-runtime/saas-runtime-core/src/main/java/org/jetlinks/pro/saas/runtime/client/RSocketSassAgentProperties.java
-[runtime-manager]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.20/saas-manager/src/main/java/org/jetlinks/pro/saas/manager/runtime/DefaultServiceRuntimeManager.java
-[agent-server]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.20/saas-runtime/saas-runtime-core/src/main/java/org/jetlinks/pro/saas/runtime/server/RSocketSaasMasterProvider.java
-[master-configuration]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.20/saas-runtime/saas-runtime-master/src/main/java/org/jetlinks/pro/saas/runtime/master/SaasMasterConfiguration.java
+[assets-guide]: https://github.com/jetlinks-v2/jetlinks-components/blob/2.21/assets-component/docs/assets-permission-guide.md
+[tenant-guide]: https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.21/README.md
+[tenant-ai-guide]: https://github.com/jetlinks-v2/jetlinks-tenant/blob/2.21/tenant-ai-agent/README.md
+[agent-configuration]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.21/saas-runtime/saas-runtime-agent/src/main/java/org/jetlinks/pro/saas/agent/SaasAgentConfiguration.java
+[agent-properties]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.21/saas-runtime/saas-runtime-core/src/main/java/org/jetlinks/pro/saas/runtime/client/RSocketSassAgentProperties.java
+[runtime-manager]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.21/saas-manager/src/main/java/org/jetlinks/pro/saas/manager/runtime/DefaultServiceRuntimeManager.java
+[agent-server]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.21/saas-runtime/saas-runtime-core/src/main/java/org/jetlinks/pro/saas/runtime/server/RSocketSaasMasterProvider.java
+[master-configuration]: https://github.com/jetlinks-v2/jetlinks-saas/blob/2.21/saas-runtime/saas-runtime-master/src/main/java/org/jetlinks/pro/saas/runtime/master/SaasMasterConfiguration.java
 [command-guide]: https://github.com/jetlinks/jetlinks-develop-skills/blob/master/jetlinks-boundary/references/cross-service-call-rules.md
 [reactive-guide]: https://github.com/jetlinks/jetlinks-develop-skills/blob/master/jetlinks-reactive/SKILL.md

@@ -52,16 +52,28 @@
     </build>
 
     <profiles>
-        <!-- 属性激活避免切换数据库或存储 profile 时意外关闭 SaaS；-Dsaas.enabled=false 可关闭。 -->
         <profile>
             <id>saas</id>
             <activation>
                 <property>
                     <name>saas.enabled</name>
-                    <value>!false</value>
+                    <value>true</value>
                 </property>
             </activation>
+            <build>
+                <resources>
+                    <resource>
+                        <directory>src/saas/resources</directory>
+                    </resource>
+                </resources>
+            </build>
             <dependencies>
+                <dependency>
+                    <groupId>org.jetlinks.pro</groupId>
+                    <artifactId>tenant-component</artifactId>
+                    <version>${jetlinks.pro.version}</version>
+                </dependency>
+
                 <dependency>
                     <groupId>org.jetlinks.pro</groupId>
                     <artifactId>tenant-notify</artifactId>
@@ -69,7 +81,6 @@
                 </dependency>
             </dependencies>
         </profile>
-
 
         <profile>
             <id>es7x</id>
@@ -121,7 +132,6 @@
             </dependencies>
         </profile>
 
-
     </profiles>
 
     <dependencies>
@@ -146,7 +156,6 @@
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-redis</artifactId>
         </dependency>
-
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -211,5 +220,34 @@
             <artifactId>timescaledb-component</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>ontology-notify</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-slack</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-telegram</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-teams</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.jetlinks.pro</groupId>
+            <artifactId>notify-whatsapp</artifactId>
+            <version>${jetlinks.pro.version}</version>
+        </dependency>
     </dependencies>
 </project>

@@ -4,6 +4,8 @@ server:
         include-message: always
     max-http-request-header-size: 200KB
 spring:
+    config:
+        import: optional:classpath:jetlinks-saas.yml
     profiles:
         active: default,dev,local
     application:
@@ -90,6 +92,10 @@ hsweb:
         redis:
             local-cache-type: guava
 jetlinks:
+    sso:
+        browser-state-timeout: ${JETLINKS_SSO_BROWSER_STATE_TIMEOUT:10m}
+        browser-ticket-key: ${JETLINKS_SSO_BROWSER_TICKET_KEY:}
+        require-browser-ticket-key: ${JETLINKS_SSO_REQUIRE_BROWSER_TICKET_KEY:false}
     server-id: ${spring.application.name}:${server.port} #集群节点ID,不同集群节点请设置不同的ID
     cluster:
         id: ${jetlinks.server-id}
@@ -103,7 +109,6 @@ jetlinks:
         rpc-token: ${RPC_TOKEN:J@t1iNksR9~} # 集群节点RPC通信token,生产环境请修改
         seeds: ${CLUSTER_SEEDS:127.0.0.1:18800} #集群种子节点,集群时,配置为api网关节点的 external-host:external-port
         config-storage-namespace: auth
-        namespace: default,auth
         eventbus-includes:
             iot-service: # 集群时只从iot-service节点订阅.
                 - /device/**
@@ -115,9 +120,9 @@ jetlinks:
                 host: ${jetlinks.cluster.external-host}
         token:
             jwt:
-                # JWT 签名私钥，仅认证服务持有；生产环境必须更换，格式及注入方式见根 README。
+                #用于编码jwt的私钥,禁止泄漏,生产环境请更换此KEY,可使用test下的RsaGenerator生成.
                 encode-key: ${JWT_PRIMARY_KEY}
-                # JWT 验签公钥，须与签名私钥配套并同步到所有验签服务。
+                #用于解码jwt的公钥
                 decode-key: ${JWT_PUBLIC_KEY}
     logging:
         system:
@@ -142,6 +147,13 @@ jetlinks:
         id: ${spring.application.name}
         name: ${spring.application.name}
         description: "为接入平台的应用提供专业的身份认证和授权服务"
+    verify:
+        enabled: ${JETLINKS_VERIFY_ENABLED:false}
+        secure-key: ${JETLINKS_VERIFY_SECURE_KEY:}
+    space:
+        white-model:
+            ai:
+                token: ${SPACE_WHITE_MODEL_AI_TOKEN:}
 rule:
     engine:
         server-id: ${jetlinks.server-id}
@@ -205,6 +217,8 @@ springdoc:
         enabled: true
     swagger-ui:
         urls:
+            - url: /v3/api-docs/business-service
+              name: 业务管理服务
             - url: /v3/api-docs/iot-service
               name: 设备管理服务
             - url: /v3/api-docs/notify-service
@@ -241,6 +255,9 @@ system:
                     -   key: sso-token-set
                         name: ssoToken设置路径
                         default-value: http://localhost:9000/api/token-set.html
+                    -   key: share-path
+                        name: 分享访问路径
+                        default-value: "${SYSTEM_CONFIG_PATHS_SHARE_PATH:http://localhost:9100/#/share/authorize}"
             -   id: amap
                 name: 高德地图配置
                 public-access: false
@@ -261,6 +278,24 @@ trace:
 captcha:
     enabled: true
     ttl: 5m
+    # ALTCHA is available for an explicit runtime rollout; the existing provider remains unchanged.
+    altcha:
+        enabled: ${CAPTCHA_ALTCHA_ENABLED:false}
+        secure-key: ${CAPTCHA_ALTCHA_SECURE_KEY:}
+        validation-domain: authentication-runtime
+        key-id: v1
+        challenge-ttl: 90s
+        proof-ttl: 30s
+        max-concurrent-verifications: ${CAPTCHA_ALTCHA_MAX_CONCURRENT_VERIFICATIONS:4}
+        verification-queue-capacity: ${CAPTCHA_ALTCHA_VERIFICATION_QUEUE_CAPACITY:8}
+timescaledb:
+    enabled: true
+    shared-spring: true
+    schema: ${easyorm.default-schema}
+    time-series:
+        enabled: true
+        chunk-time-interval: ${TIMESCALE_CHUNK:7d}
+        retention-policy: "-1D" # 默认永久保存
 management:
     health:
         elasticsearch:
