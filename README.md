@@ -42,6 +42,7 @@ Compose 会启动 Redis、TimescaleDB 和 Elasticsearch。网关通过集群发�
 
 按所选方式构建，再将启动命令中的 `-f` 路径换成对应文件。切换 profile 时保留 `clean` 并重建镜像，避免沿用旧资源。
 
+- **巡检和工单中心**在整合版由 `bootstrap` 装配，在拆分版由 [business-service](microservices/business-service/) 提供。构建时加 `-DskipWorkorderCenter` 可仅关闭工单中心。详见[服务与路由](docs/development-best-practices.md#巡检与工单中心)。
 - **本地调试**时在各服务的 `application-local.yml` 覆盖数据库、Redis 和集群参数。先启动网关，再启动整合服务或拆分服务。默认集群种子为 `127.0.0.1:18800`。Compose 使用 `default,prod`，不加载本地覆盖。
 - **已有数据库**需为整合版 AI 检索安装 pgvector，并在业务库执行 [init-vector.sql](bootstrap/init-vector.sql)。整合版 Compose 首次创建数据库时自动执行。
 - **SaaS 接入**由 Maven `saas` profile 装配。运营中心单独部署，仅在整合服务或拆分版认证服务注入 `JETLINKS_SAAS_AGENT_SERVER_URI`、`JETLINKS_SAAS_AGENT_ACCESS_ID`、`JETLINKS_SAAS_AGENT_ACCESS_KEY`。地址须从服务所在容器可达。普通多租户应用可独立装配租户能力。详见 [agent 配置与验收](docs/development-best-practices.md#接入-saas-的-agent-配置)。

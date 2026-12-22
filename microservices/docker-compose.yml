@@ -259,6 +259,31 @@ services:
             <<: *curl-health-check
         restart: unless-stopped
 
+    # 业务管理服务
+    business-service:
+        build: ./business-service
+        image: jetlinks-business-service:${JETLINKS_VERSION:-2.21.0-SNAPSHOT}
+        container_name: jetlinks-business-service
+        environment:
+            <<: [*common-variables, *database-variables, *redis-variables, *elasticsearch-variables]
+            CLUSTER_EXTERNAL_HOST: business-service
+            JAVA_OPTS: -Xmx1G
+        volumes:
+            - "./data/business-service:/application/data"
+        depends_on:
+            postgres:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            elasticsearch:
+                condition: service_healthy
+            authentication-service:
+                condition: service_healthy
+        healthcheck:
+            test: ["CMD", "curl", "--connect-timeout", "5", "--max-time", "10", "http://localhost:8400/"]
+            <<: *curl-health-check
+        restart: unless-stopped
+
     # UI服务 - 其他服务
     ui-service:
         build: ./ui-service

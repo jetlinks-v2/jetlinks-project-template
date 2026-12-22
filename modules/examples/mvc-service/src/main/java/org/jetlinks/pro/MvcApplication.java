@@ -14,7 +14,13 @@ import org.springframework.cache.annotation.EnableCaching;
 public class MvcApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(MvcApplication.class, args);
+        try {
+            SpringApplication.run(MvcApplication.class, args);
+        } catch (Throwable error) {
+            System.err.println("startup failed!");
+            error.printStackTrace(System.err);
+            System.exit(1);
+        }
     }
 
 }

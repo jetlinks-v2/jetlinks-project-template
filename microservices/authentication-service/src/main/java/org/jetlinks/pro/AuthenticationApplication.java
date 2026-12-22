@@ -20,7 +20,13 @@ import org.springframework.cache.annotation.EnableCaching;
 public class AuthenticationApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(AuthenticationApplication.class, args);
+        try {
+            SpringApplication.run(AuthenticationApplication.class, args);
+        } catch (Throwable error) {
+            System.err.println("startup failed!");
+            error.printStackTrace(System.err);
+            System.exit(1);
+        }
     }
 
 }

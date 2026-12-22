@@ -193,6 +193,7 @@
             <modules>
                 <module>microservices/api-gateway-service</module>
                 <module>microservices/authentication-service</module>
+                <module>microservices/business-service</module>
                 <module>microservices/file-service</module>
                 <module>microservices/iot-service</module>
                 <module>microservices/notify-service</module>

@@ -25,7 +25,13 @@ import org.springframework.cache.annotation.EnableCaching;
 public class NotifyApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(NotifyApplication.class, args);
+        try {
+            SpringApplication.run(NotifyApplication.class, args);
+        } catch (Throwable error) {
+            System.err.println("startup failed!");
+            error.printStackTrace(System.err);
+            System.exit(1);
+        }
     }
 
 }
