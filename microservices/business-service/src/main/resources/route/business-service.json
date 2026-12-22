@@ -1,0 +1,17 @@
+[
+  {
+    "path": "/workorders/**",
+    "authorize": true,
+    "order": -1
+  },
+  {
+    "path": "/inspection/**",
+    "authorize": true,
+    "order": -1
+  },
+  {
+    "path": "/v3/api-docs/business-service",
+    "authorize": true,
+    "order": -1
+  }
+]

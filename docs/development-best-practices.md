@@ -36,6 +36,14 @@
 - [整合版 Compose](../bootstrap/docker-compose.yml) 和 [拆分版 Compose](../microservices/docker-compose.yml) 设置 `default,prod`。本地调试优先在 `application-local.yml` 覆盖参数。共享的开发签发密钥仅供本地使用，生产环境按 [JWT 说明](../README.md#jwt-密钥与生产环境) 配置独立密钥对。
 - 整合服务与规则服务通过 R2DBC 配置 `plan_cache_mode=force_custom_plan` 和 `preparedStatementCacheQueries=100`。自定义数据库连接选项时保留其他所需参数，重建连接池后生效。
 
+### 巡检与工单中心
+
+整合版由 [bootstrap](../bootstrap/pom.xml) 直接装配巡检和工单中心。拆分版由 [business-service](../microservices/business-service/pom.xml) 独立承载，随 `-Pmicroservice` 构建，使用[拆分版 Compose](../microservices/docker-compose.yml) 启动。服务监听 `8400`，通过集群向网关注册[授权路由](../microservices/business-service/src/main/resources/route/business-service.json)。客户端通过网关 `8800` 访问 `/inspection/**`、`/workorders/**` 和 `/v3/api-docs/business-service`。
+
+两种部署形态均按 `jetlinks.pro.version` 引入平台制品。巡检直接依赖 `inspection-manager`，工单中心通过默认开启的 `workorder-center` 引入 `workorder-manager`。仅需巡检时在构建命令中增加 `-DskipWorkorderCenter`。该选项独立于 `-Dsaas.enabled=false`，关闭中心后仍需保留业务模块所用的工单协议。拆分版业务服务按 SaaS 开关加载租户运行时组件，agent 仍由认证服务承载。
+
+参照 [cloud.jetlinks #378](https://github.com/jetlinks-v2/cloud.jetlinks/pull/378)，以 JDK 21 和本地平台制品验证两种部署形态、两种 SaaS 配置和工单中心开关，共八组打包通过。拆分版使用隔离的数据库、Redis 和网关启动，启用和关闭 SaaS 时匿名访问巡检、工单及业务文档均返回 401。关闭中心后，工单类型接口返回 404，巡检计划查询仍返回 401。未接入真实运营中心，未验证登录后的工单办理。
+
 ### 2.21 验证边界
 
 [运行时装配变更 d19c165](https://github.com/jetlinks-v2/jetlinks-project-template/commit/d19c1654d6a84b7e33c8f271dd81d1291ee295c6)引入独立网关与整合服务。默认启用 SaaS 的构建方式及迁移说明见[评审 #11](https://github.com/jetlinks-v2/jetlinks-project-template/pull/11)。

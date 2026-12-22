@@ -621,6 +621,7 @@ springdoc:
             display-name: 业务管理服务
             packages-to-scan:
                 - org.jetlinks.pro.inspection.web
+                - org.jetlinks.pro.workorder
         -   group: 可视化相关接口
             display-name: 可视化服务
             packages-to-scan:
