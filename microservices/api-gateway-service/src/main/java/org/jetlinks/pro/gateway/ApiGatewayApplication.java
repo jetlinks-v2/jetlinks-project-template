@@ -18,6 +18,12 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 public class ApiGatewayApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(ApiGatewayApplication.class, args);
+        try {
+            SpringApplication.run(ApiGatewayApplication.class, args);
+        } catch (Throwable error) {
+            System.err.println("startup failed!");
+            error.printStackTrace(System.err);
+            System.exit(1);
+        }
     }
 }

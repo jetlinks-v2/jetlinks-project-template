@@ -44,6 +44,12 @@
 
 [脚手架 #12](https://github.com/jetlinks-v2/jetlinks-project-template/pull/12) 的[装配提交 ad0a7a1](https://github.com/jetlinks-v2/jetlinks-project-template/commit/ad0a7a196b651e4e5af02f48e16ac9874e3bbfc5)与 [cloud.jetlinks #378](https://github.com/jetlinks-v2/cloud.jetlinks/pull/378) 使用相同的工单开关。以 JDK 21 和本地平台制品验证两种部署形态、两种 SaaS 配置和工单中心开关，八组打包均通过。拆分版使用隔离的数据库、Redis 和网关启动，启用和关闭 SaaS 时匿名访问巡检、工单及业务文档均返回 401。关闭中心后，工单类型接口返回 404，巡检计划查询仍返回 401。未接入真实运营中心，未验证登录后的工单办理。
 
+### 启动失败处理
+
+整合版、网关、拆分服务和 Demo、MVC 示例都在 `main` 中处理 `SpringApplication.run` 抛出的异常。启动失败时，进程向标准错误写入 `startup failed!` 和原始异常堆栈，再以状态码 `1` 退出，避免已经启动的非守护线程让失败进程继续驻留。启动成功后的请求和后台任务仍由各自的异常处理机制负责。
+
+[脚手架 #12](https://github.com/jetlinks-v2/jetlinks-project-template/pull/12) 使用 JDK 21 为 12 个入口分别打包，在独立进程中指定不存在的必需配置文件，均验证了标准错误输出和退出码。另用临时数据库、Redis、网关及业务服务复测正常启动和匿名访问授权路由。
+
 ### 2.21 验证边界
 
 [运行时装配变更 d19c165](https://github.com/jetlinks-v2/jetlinks-project-template/commit/d19c1654d6a84b7e33c8f271dd81d1291ee295c6)引入独立网关与整合服务。默认启用 SaaS 的构建方式及迁移说明见[评审 #11](https://github.com/jetlinks-v2/jetlinks-project-template/pull/11)。
