@@ -42,7 +42,7 @@
 
 两种部署形态均按 `jetlinks.pro.version` 引入平台制品。巡检直接依赖 `inspection-manager`，工单中心通过默认开启的 `workorder-center` 引入 `workorder-manager`。仅需巡检时在构建命令中增加 `-DskipWorkorderCenter`。该选项独立于 `-Dsaas.enabled=false`，关闭中心后仍需保留业务模块所用的工单协议。拆分版业务服务按 SaaS 开关加载租户运行时组件，agent 仍由认证服务承载。
 
-参照 [cloud.jetlinks #378](https://github.com/jetlinks-v2/cloud.jetlinks/pull/378)，以 JDK 21 和本地平台制品验证两种部署形态、两种 SaaS 配置和工单中心开关，共八组打包通过。拆分版使用隔离的数据库、Redis 和网关启动，启用和关闭 SaaS 时匿名访问巡检、工单及业务文档均返回 401。关闭中心后，工单类型接口返回 404，巡检计划查询仍返回 401。未接入真实运营中心，未验证登录后的工单办理。
+[脚手架 #12](https://github.com/jetlinks-v2/jetlinks-project-template/pull/12) 的[装配提交 ad0a7a1](https://github.com/jetlinks-v2/jetlinks-project-template/commit/ad0a7a196b651e4e5af02f48e16ac9874e3bbfc5)与 [cloud.jetlinks #378](https://github.com/jetlinks-v2/cloud.jetlinks/pull/378) 使用相同的工单开关。以 JDK 21 和本地平台制品验证两种部署形态、两种 SaaS 配置和工单中心开关，八组打包均通过。拆分版使用隔离的数据库、Redis 和网关启动，启用和关闭 SaaS 时匿名访问巡检、工单及业务文档均返回 401。关闭中心后，工单类型接口返回 404，巡检计划查询仍返回 401。未接入真实运营中心，未验证登录后的工单办理。
 
 ### 2.21 验证边界
 
